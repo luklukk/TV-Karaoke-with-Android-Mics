@@ -374,7 +374,13 @@ def main():
                         threading.Thread(
                             target=console, args=(server,), daemon=True
                         ).start()
-                server.serve_forever()
+                if Path(__file__).parent.is_file():
+                    from local_panel import listen
+
+                    with listen(server):
+                        server.serve_forever()
+                else:
+                    server.serve_forever()
             except KeyboardInterrupt:
                 pass
             finally:

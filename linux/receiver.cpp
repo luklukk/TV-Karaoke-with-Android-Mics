@@ -369,7 +369,11 @@ void print_status(double elapsed_s, roommic::ReceiverCore& core, AudioEngine& au
 
 } // namespace
 
+#ifdef ROOMMIC_EMBEDDED
+extern "C" int roommic_receiver(int argc, char** argv) {
+#else
 int main(int argc, char** argv) {
+#endif
     std::string bind_ip;
     std::string sink_name;
     std::string explicit_key;

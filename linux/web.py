@@ -12,10 +12,11 @@ import subprocess
 import threading
 import time
 import webbrowser
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = Path(__file__).resolve().parent
-ENGINE = HERE / "roommic-linux"
+ENGINE = HERE if HERE.is_file() else HERE / "roommic-linux"
 if not ENGINE.exists():
     ENGINE = HERE.parent / ".tools/roommic-linux"
 
@@ -90,14 +91,15 @@ class Panel(BaseHTTPRequestHandler):
             "/mixer.css": ("mixer.css", "text/css"),
             "/roommic.svg": ("roommic.svg", "image/svg+xml"),
         }
-        if (
-            self.headers.get("Host") != self.server.authority
-            or self.path not in files
-        ):
+        if self.headers.get("Host") != self.server.authority or self.path not in files:
             return self.send_error(404)
         name, mime = files[self.path]
         self.headers_for(mime)
-        self.wfile.write((HERE / "ui" / name).read_bytes())
+        if HERE.is_file():
+            with zipfile.ZipFile(HERE) as assets:
+                self.wfile.write(assets.read("ui/" + name))
+        else:
+            self.wfile.write((HERE / "ui" / name).read_bytes())
 
     def do_POST(self):
         s = self.server

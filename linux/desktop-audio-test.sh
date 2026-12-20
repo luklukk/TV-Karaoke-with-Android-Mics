@@ -12,12 +12,12 @@ for i in {1..30}; do
     [[ -S "$XDG_RUNTIME_DIR/pipewire-0" ]] && break
     sleep .2
 done
-tar -C build -xzf build/roommic-tauri-*-amd64.tar.gz
-build/roommic-tauri/roommic &
+build/roommic-*-linux-amd64 gui &
 app_pid=$!
 # The process must remain connected after the four-second heartbeat timeout.
 sleep 9
 pw-cli ls Node | grep 'roommic-receiver'
 # Matching the child PID checks that this is the bundled engine.
-pgrep -P "$app_pid" -x roommic-linux
+child=$(pgrep -P "$app_pid" -f -- '--desktop-panel' | head -1)
+test "$(readlink /proc/$child/exe)" = "$(readlink /proc/$app_pid/exe)"
 echo "Packaged Tauri receiver registered its playback node in PipeWire"

@@ -15,9 +15,13 @@ import tarfile
 import tempfile
 import time
 import urllib.request
+import zipfile
 
 BASE = Path(__file__).resolve().parent
-sys.path.insert(0, str(BASE))
+BUNDLED = BASE.is_file()
+PREFIX = "roommic-v" if BUNDLED else "lan-v"
+if not BUNDLED:
+    sys.path.insert(0, str(BASE))
 from daemon_state import STATE, initialize, save, gate
 
 REPO = "luklukk/TV-Karaoke-with-Android-Mics"
@@ -33,8 +37,18 @@ def number(value):
     return tuple(map(int, value.split(".")))
 
 
+def asset_name(candidate):
+    if BUNDLED:
+        return f"roommic-{candidate}-linux-amd64"
+    return f"roommic-lan-{candidate}-amd64.tar.gz"
+
+
 def version(folder):
-    value = (folder / "VERSION").read_text().strip()
+    if folder.is_file():
+        with zipfile.ZipFile(folder) as data:
+            value = data.read("VERSION").decode().strip()
+    else:
+        value = (folder / "VERSION").read_text().strip()
     number(value)
     return value
 
@@ -43,6 +57,8 @@ def current():
     selected = STATE / "current"
     if selected.is_symlink() and selected.is_dir():
         target = selected.resolve()
+        if BUNDLED and not (target / "roommic").is_file():
+            return BASE
         if number(version(target)) >= number(version(BASE)):
             return target
     return BASE
@@ -73,16 +89,21 @@ def latest():
         if (
             release["draft"]
             or release["prerelease"]
-            or not re.fullmatch("lan-v" + VERSION, tag)
+            or not re.fullmatch(PREFIX + VERSION, tag)
         ):
             continue
-        archive = f"roommic-lan-{tag[5:]}-amd64.tar.gz"
+        archive = asset_name(tag[len(PREFIX) :])
         if {archive, archive + ".sig"} <= {a["name"] for a in release["assets"]}:
-            versions.append(tag[5:])
+            versions.append(tag[len(PREFIX) :])
     return max(versions, key=number, default=None)
 
 
 def unpack(archive, signature, folder, expected):
+    public_key = KEY
+    if BUNDLED:
+        public_key = folder / "release.pem"
+        with zipfile.ZipFile(BASE) as data:
+            public_key.write_bytes(data.read("service/release.pem"))
     subprocess.run(
         [
             "openssl",
@@ -90,7 +111,7 @@ def unpack(archive, signature, folder, expected):
             "-verify",
             "-pubin",
             "-inkey",
-            KEY,
+            public_key,
             "-rawin",
             "-in",
             archive,
@@ -99,6 +120,21 @@ def unpack(archive, signature, folder, expected):
         ],
         check=True,
     )
+    if BUNDLED:
+        if version(archive) != expected:
+            raise ValueError("Signed binary version mismatch")
+        app = folder / "unified"
+        app.mkdir()
+        binary = archive.rename(app / "roommic")
+        binary.chmod(0o700)
+        (app / "VERSION").write_text(expected)
+        subprocess.run(
+            [binary, "terminal", "--help"],
+            check=True,
+            timeout=10,
+            stdout=subprocess.DEVNULL,
+        )
+        return app
     with tarfile.open(archive, "r:gz") as bundle:
         members = bundle.getmembers()
         if sum(m.size for m in members) > 64 * 1024 * 1024 or any(
@@ -181,13 +217,13 @@ def update():
     if not candidate or number(candidate) <= number(version(current())):
         print("No newer signed stable LAN release. Running", version(current()))
         return
-    name = f"roommic-lan-{candidate}-amd64.tar.gz"
-    url = f"https://github.com/{REPO}/releases/download/lan-v{candidate}/{name}"
+    name = asset_name(candidate)
+    url = f"https://github.com/{REPO}/releases/download/{PREFIX}{candidate}/{name}"
     with tempfile.TemporaryDirectory(dir=STATE) as tmp:
         folder = Path(tmp)
         archive = folder / name
         signature = folder / (name + ".sig")
-        archive.write_bytes(download(url, 16 * 1024 * 1024))
+        archive.write_bytes(download(url, 32 * 1024 * 1024))
         signature.write_bytes(download(url + ".sig", 1024))
         app = unpack(archive, signature, folder, candidate)
         target = STATE / ("release-" + candidate + "-" + secrets.token_hex(4))
@@ -234,6 +270,10 @@ def main():
     initialize()
     if args.action == "run":
         extra = shlex.split(os.getenv("ROOMMIC_OPTIONS", ""))
+        if BUNDLED:
+            app = current()
+            executable = app if app.is_file() else app / "roommic"
+            os.execv(executable, ["roommic", "lan", "--service", *extra])
         os.execv(
             "/usr/bin/python3",
             ["python3", "-E", "-s", str(current() / "lan.py"), "--service", *extra],
@@ -265,7 +305,9 @@ def main():
                 update()
             else:
                 prev = STATE / "previous"
-                if not prev.is_dir() or number(version(prev)) < number(version(BASE)):
+                if not prev.exists() or number(version(prev.resolve())) < number(
+                    version(BASE)
+                ):
                     parser.error("No compatible previous build available.")
                 if activate(prev.resolve()):
                     ctl("disable", "--now", TIMER)

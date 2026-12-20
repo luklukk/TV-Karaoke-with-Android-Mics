@@ -2,18 +2,20 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build/test
-cp linux/tauri/target/release/roommic build/test/
+cp build/roommic-*-linux-amd64 build/test/roommic
 g++ -std=c++20 -O2 tools/panel_fixture.cpp -lcrypto -o build/test/fixture
-cat > build/test/roommic-linux <<'EOF'
-#!/bin/bash
-cd "$(dirname "$0")"
-tee commands | ./fixture
-EOF
-chmod +x build/test/roommic-linux
+export XDG_RUNTIME_DIR
+XDG_RUNTIME_DIR=$(mktemp -d)
+mkdir -m 700 "$XDG_RUNTIME_DIR/roommic-lan"
+printf '#!/bin/sh\ntee build/test/commands | build/test/fixture\n' > build/test/run-fixture
+chmod +x build/test/run-fixture
+socat UNIX-LISTEN:"$XDG_RUNTIME_DIR/roommic-lan/panel.sock" EXEC:build/test/run-fixture &
+fixture=$!
+sleep .3
 export WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1
 build/test/roommic &
 pid=$!
-trap 'kill "$pid" 2>/dev/null || true' EXIT
+trap 'kill "$pid" "$fixture" 2>/dev/null || true; rm -rf "$XDG_RUNTIME_DIR"' EXIT
 sleep 8
 import -window root build/mixer.png
 cat build/test/commands

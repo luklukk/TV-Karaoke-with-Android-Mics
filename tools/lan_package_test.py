@@ -8,6 +8,7 @@ import pty
 from pathlib import Path
 import signal
 import ssl
+import sys
 import subprocess
 import tempfile
 import time
@@ -23,7 +24,14 @@ with tempfile.TemporaryDirectory() as folder:
                 time.sleep(0.1)
             master, slave = pty.openpty()
             with subprocess.Popen(
-                ["build/roommic-lan/roommic-lan", "--no-mdns"],
+                [
+                    *(
+                        [sys.argv[1], "lan"]
+                        if len(sys.argv) > 1
+                        else ["build/roommic-lan/roommic-lan"]
+                    ),
+                    "--no-mdns",
+                ],
                 stdin=slave,
                 stdout=subprocess.PIPE,
                 text=True,
