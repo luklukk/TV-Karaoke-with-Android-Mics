@@ -74,3 +74,7 @@ ROOMMIC_FRAMES=128 .tools/roommic-mac MAC_PRIVATE_IP 16 300
 1. Enter the Mac IP and fresh displayed key manually on the phone. Choose Voice Performance, exclusive, 5 ms packets and Custom with one burst. Start capture muted. Watch for receipts. The Mac accepts one sender for the lifetime of the process.
 2. Turn down hardware volume first. Keep the phone away from the speakers. Unmute the phone and enter **u** then Return on the Mac to enable 10% master playback. **m** then Return mutes. **q** then Return ends the receiver. Stop capture on the phone separately. Stop before unplugging headphones. If the sender restarts, restart the receiver to issue a fresh key.
 3. This is a single-input bench receiver with no discovery, reordering or vocal effects. The final argument is a run timeout in seconds. The CLI reports the callback's scheduled lead in microseconds, queue depth, peak and frame loss indicators. Neither scheduled lead nor network RTT establishes acoustic latency. See [tests](MEASURE.md).
+
+### First usable listening baseline
+
+The singer found this configuration probably usable during a short voice test. To reproduce it, use the 128-frame Mac command above with a 16 ms queue target and built-in speakers. Use one S25 Ultra in Send microphone mode with Voice Performance, exclusive capture, one burst, 5 ms packets and 150% input gain. The Mac master is 10%. Start with low speaker volume. Reduce input gain if louder vocals clip. Test a full song with KaraFun on the TV before changing any buffers. Actual acoustic latency is still unknown.
