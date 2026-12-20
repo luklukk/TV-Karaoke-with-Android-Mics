@@ -105,6 +105,10 @@ tar -xzf roommic-tauri-0.4.0-amd64.tar.gz
 
 The portable build uses the same system libraries as the installer. If a library is missing, use the installer to resolve dependencies. Both contain the interface, Rust host and native C++ receiver. No separate browser, HTTP listener, Python, Qt, Node, Rust compiler or development headers are required to run the desktop build. The app uses the system WebKit view to display bundled HTML. Neither Tauri nor JavaScript processes microphone samples. RoomMic uses the LAN for mic audio and can run without internet access.
 
+![Tauri mixer on the Ubuntu virtual display with simulated inputs](docs/tauri-mixer.png)
+
+*The Ubuntu UI test uses simulated inputs and synthetic readings.*
+
 **First run**
 
 1. Select the wired output in Ubuntu and keep the amplifier low. Check for **Receiver running**, the LAN IP, room code and **Master muted**. If the audio port is occupied, stop the old receiver and click **Start receiver**.
