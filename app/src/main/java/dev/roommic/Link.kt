@@ -8,7 +8,7 @@ import java.util.concurrent.locks.LockSupport
 import javax.crypto.Cipher
 import javax.crypto.spec.*
 
-private const val PORT=41748
+internal const val PORT=41748
 private const val HEADER=20
 private val sizes=setOf(48,96,120,240,480)
 
@@ -27,7 +27,7 @@ fun privateAddress(host:String):InetAddress {
 fun roomKey()=ByteArray(16).also{SecureRandom().nextBytes(it)}.joinToString(""){"%02x".format(it)}
 
 // All header integers are big endian. Only the PCM body is little endian.
-class Link(private val cfg:Config):Thread("RoomMic-UDP") {
+class Link(private val cfg:Config, private val capture:(ShortArray)->Int=Audio::pull):Thread("RoomMic-UDP") {
     private val key=SecretKeySpec(cfg.key.chunked(2).map{it.toInt(16).toByte()}.toByteArray(),"AES")
     private val transport=java.nio.channels.DatagramChannel.open()
     private val socket=transport.socket()
@@ -77,7 +77,7 @@ class Link(private val cfg:Config):Thread("RoomMic-UDP") {
                 status="Receipt RTT "+ms(lastAck-sent)+" ms · send gap "+ms(gap)+" ms"
                 sent=0
             }
-            if(Audio.pull(samples)==0){ LockSupport.parkNanos(200000); continue }
+            if(capture(samples)==0){ LockSupport.parkNanos(200000); continue }
             val now=System.nanoTime()
             buf.clear()
             buf.putLong(id).putInt(seq).putLong(seq.toLong()*samples.size)

@@ -22,31 +22,40 @@ class SmokeTest {
         fail("Timeout: "+Session.message)
     }
     @Test fun loopback(){
-        // Native queue one acts as synthetic capture, queue zero receives.
-        // Keep output and input closed for this test.
+        assumeVirtual()
+        // Mode 3 allocates the native mixer queues with no device streams.
         assertEquals(0,Audio.start(3,0,0,6,2,384,false))
         val host=localAddresses().first()
+        fun sender(level:Short, key:String=cfg.key)=Link(cfg.copy(mode=1,host=host,key=key)){
+            java.util.concurrent.locks.LockSupport.parkNanos(2500000L)
+            it.fill(level)
+            it.size
+        }
         val rx=Link(cfg)
-        val bad=Link(cfg.copy(mode=1,host=host,key=roomKey()))
-        val tx=Link(cfg.copy(mode=1,host=host))
+        val bad=sender(24000,roomKey())
+        val tx=sender(8000)
+        val second=sender(16000)
         try{
             rx.start()
             bad.start()
-            Thread.sleep(200)
-            repeat(120){Audio.push(1,ShortArray(120){8000});Thread.sleep(3)}
+            Thread.sleep(600)
             assertFalse(rx.status.contains("PCM"))
+            assertNull(bad.failure)
             bad.shutdown()
             tx.start()
-            repeat(220){Audio.push(1,ShortArray(120){8000});Thread.sleep(3)}
+            waitUntil{tx.status.contains("RTT")}
+            second.start()
+            waitUntil{second.status.contains("RTT") && !rx.status.contains("waiting")}
             assertNull(tx.failure)
             assertNull(rx.failure)
             assertTrue(rx.status,rx.status.contains("PCM"))
-            assertTrue(tx.status,tx.status.contains("RTT"))
             val levels=IntArray(2)
             Audio.stats(levels)
-            assertTrue(levels[0] in 7998..8000)
+            assertEquals(8000,levels[0])
+            assertEquals(16000,levels[1])
         }finally{
             tx.shutdown()
+            second.shutdown()
             bad.shutdown()
             rx.shutdown()
             Audio.stop()
@@ -67,6 +76,7 @@ class SmokeTest {
                 inst.runOnMainSync{
                     val s=checkNotNull(Session.active){Session.message}
                     assertTrue(s.muted)
+                    Audio.resize(3)
                     val stats=Audio.stats(IntArray(2))
                     assertTrue(stats,stats.contains("48000 Hz"))
                     assertEquals(0,Audio.error())

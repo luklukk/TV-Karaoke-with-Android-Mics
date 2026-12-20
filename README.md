@@ -1,0 +1,61 @@
+# RoomMic · Android audio prototype
+
+One debug APK for Android 10+ phones and TV devices. Kotlin controls an AAudio C++20 engine. Local monitor, send and two-input receive modes work without a cloud account or internet access. The TV launcher defaults to receive. Physical audio performance and KaraFun coexistence remain unverified. See [development log](DEVELOPMENT.md).
+
+## Install and run
+
+The generated APK is [app-debug.apk](app/build/outputs/apk/debug/app-debug.apk). Install the same file on both devices. Use Android Studio or enable USB debugging, accept the computer prompt and run these from the project root. Substitute the displayed serial. For supported wireless debugging use the device's developer settings and the distinct pairing and connection ports on a trusted LAN.
+
+```sh
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+export PATH="$ANDROID_HOME/platform-tools:$PATH"
+adb devices -l
+# Optional for wireless debugging
+adb pair TV_IP:PAIR_PORT
+adb connect TV_IP:DEBUG_PORT
+tools/device.sh SERIAL inspect
+tools/device.sh SERIAL install
+tools/device.sh SERIAL log
+```
+
+Inspection is best effort. Android may restrict interface and mixer dumps. Debug logs can include device details. Keep them private. Disable debugging after testing. No receiver port forwarding.
+
+1. Turn Bluetooth off along the entire chain, including the Fosi source. Turn hardware volume down. Start with wired or USB headphones away from the phone mic. Attach the device before opening RoomMic. Close and reopen setup after plugging in a new route.
+2. **Local monitor** requests the built-in mic. Choose the wired output and Balanced, then Start. Grant mic and notification permissions and press Start again. Check device IDs in Engine diagnostics, then unmute at low volume. The master starts at 20%. Stop before changing hardware. Feedback is possible, even with limiting.
+3. **Receive & mix** starts muted. Display the private IPv4 and fresh room key. Use the same LAN with client isolation off. **Send microphone** can find a receiver or accept manual IPv4. Verify the address, enter the 32 hex characters (spaces allowed), start muted and look for receipts. A second phone uses the same room key. Unmute one singer first, then the receiver. Increase volume slowly. Use channel controls to balance. The sender gain and mute affect only its own signal.
+4. **Mute** silences the signal while capture continues. The sender sends silence while muted. Previously buffered audio may still play. Stop in the app or notification releases capture. Back while live in RoomMic mutes. Home leaves the foreground service running. When KaraFun is on top, mute at the phone or amplifier. No global remote interception. Stop and restart after route failure or a call. Restarting the receiver rotates the key.
+5. Use the TV D-pad to focus actions and sliders. If capture fails, verify the Android mic privacy switch, app permissions and available input. Try shared mode. If playback fails, check the system route. Some HDMI devices may reject mono float output.
+
+## Build and test
+
+Use Android Studio with JDK 21. Install SDK platform 36, build tools 35.0.0, NDK 27.0.12077973 and CMake 3.22.1. local.properties can set sdk.dir. The Gradle wrapper verifies the pinned Gradle distribution. First build needs online dependency downloads. Debug signing keys are machine-local.
+
+```sh
+export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+./gradlew clean assembleDebug assembleDebugAndroidTest lintDebug
+clang++ -std=c++20 -O2 tools/queue_test.cpp -o /tmp/roommic-test && /tmp/roommic-test
+python3 tools/acoustic.py selftest
+# On a disposable Android emulator with an RFC1918 address and host audio disabled
+adb -s SERIAL install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s SERIAL install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb -s SERIAL shell am instrument -w dev.roommic.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+The instrumentation suite grants emulator mic permission and starts muted services. It skips non-SDK products. Do not install the test APK on the karaoke devices.
+
+## Signal path and diagnostics
+
+* The service owns streams, wake locks and the UDP thread. It starts only from the visible app, uses microphone and/or mediaPlayback foreground types and does not automatically restart. The receiver opens shared media output without requesting audio focus to experiment with coexistence. Android and KaraFun can still duck, stop or reroute audio. Screen-off Wi-Fi behavior varies.
+* AAudio requests 48 kHz mono PCM16 capture and float playback. Exclusive capture and local output are optional with shared fallback. Compare voice recognition, unprocessed and mic at identical distance and loudness. Unprocessed may fall back. No explicit AGC, echo cancellation or noise suppression. Lower digital gain cannot repair capsule or ADC clipping.
+* Real-time callbacks use preallocated single-producer/single-consumer queues, atomics, gain ramps and a bounded soft clipper. Independent queue fill controllers vary linear interpolation within ±1500 ppm. The trim is a control signal, not a measurement of crystal drift. Extreme backlog is skipped. Empty queues fade and refill. The target is a startup threshold and control setpoint, at least one output callback. Dynamic changes may take time.
+* UDP 41748 uses a random 64-bit stream ID and 32-bit increasing sequence as the AES-GCM nonce, plus a 64-bit nominal frame offset. This 20-byte big-endian header is authenticated. Payload is little-endian PCM16 with a 16-byte tag. Packets contain 48, 96, 120, 240 or 480 frames (1, 2, 2.5, 5 or 10 ms). No retransmits. Receiver holds one reordered packet, inserts up to two silent packets per gap, ignores late packets and allows channel replacement after three seconds idle. Channel settings follow the slot. The Kotlin network thread allocates and may incur GC jitter.
+* A fresh random 128-bit room key is shared manually. Anyone with the key and packet access can decrypt or inject. Discovery exposes an address, no key. Private IPv4 only. Use a trusted, isolated LAN. No individual identity, hardened replay window, key exchange, QR or security audit. Sender receipts echo a packet tag every 100 packets. They indicate a round trip including scheduling, can be spoofed by an observer and do not prove playback.
+* Minimum, Balanced and Maximum stability request 1/2/4 audio bursts and 1/8/32 ms receive depth (Balanced local 4 ms). Custom exposes both. Packet size is independent. Check actual negotiated sizes. Frame count divided by 48 yields milliseconds of audio capacity at 48 kHz. Capacity does not measure latency.
+* UI samples callback gap, peak since last refresh, instantaneous queue depth, stream xruns, empty/full events, and skipped frames. Receiver jitter is smoothed absolute interarrival deviation from nominal. Gap percentage counts unresolved sequence holes since first reception. Endpoint estimates project frame counters onto AAudio monotonic timestamps when available. They exclude external processing. Do not add RTT or arbitrary buffer capacities to infer acoustic latency.
+
+## Hardware benchmark
+
+Use [the acoustic procedure](MEASURE.md). Log a fresh row for each change. Verify 10 minutes per promising configuration, then a longer two-singer run. Record dropouts even if no counters move.
+
+Remaining work includes adaptive jitter target tuning, longer drift and disconnect tests, route and capture interruption testing, 4 channels, QR pairing, device-specific tuning, and polished UI. Vocal EQ, gate, compressor, reverb, echo and feedback suppression await a measured dry baseline. No latency or feedback guarantee.

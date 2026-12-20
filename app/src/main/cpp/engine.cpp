@@ -83,9 +83,9 @@ struct Engine {
 };
 // Lifecycle serialized on main thread. Link worker exits before destruction.
 static Engine* engine=nullptr;
-#define API(name) extern "C" JNIEXPORT
+#define API extern "C" JNIEXPORT
 #define FN(name) Java_dev_roommic_Audio_##name
-API(start) jint FN(start)(JNIEnv*,jobject,jint mode,jint mic,jint sink,jint preset,jint bursts,jint target,jboolean exclusive){
+API jint FN(start)(JNIEnv*,jobject,jint mode,jint mic,jint sink,jint preset,jint bursts,jint target,jboolean exclusive){
     auto e=engine=new Engine;
     e->mode=mode;
     e->target=target;
@@ -94,8 +94,8 @@ API(start) jint FN(start)(JNIEnv*,jobject,jint mode,jint mic,jint sink,jint pres
     if(rc>=0 && (mode==0 || mode==1)) rc=e->open(true,mic,preset,exclusive,bursts);
     return rc;
 }
-API(stop) void FN(stop)(JNIEnv*,jobject){delete engine;engine=nullptr;}
-API(control) void FN(control)(JNIEnv*,jobject,jfloat master,jfloat gain,jfloat a,jfloat b,jint target){
+API void FN(stop)(JNIEnv*,jobject){delete engine;engine=nullptr;}
+API void FN(control)(JNIEnv*,jobject,jfloat master,jfloat gain,jfloat a,jfloat b,jint target){
     if(!engine)return;
     engine->master=master;
     engine->inputGain=gain;
@@ -103,22 +103,22 @@ API(control) void FN(control)(JNIEnv*,jobject,jfloat master,jfloat gain,jfloat a
     engine->queue[1].level=b;
     engine->target=target;
 }
-API(pull) jint FN(pull)(JNIEnv* env,jobject,jshortArray arr){
+API jint FN(pull)(JNIEnv* env,jobject,jshortArray arr){
     int n=env->GetArrayLength(arr);
     int16_t temp[480];
-    if(n>480 || !engine->queue[engine->mode==3?1:0].pop(temp,n))return 0;
+    if(n>480 || !engine->queue[0].pop(temp,n))return 0;
     env->SetShortArrayRegion(arr,0,n,temp);
     return n;
 }
-API(push) void FN(push)(JNIEnv* env,jobject,jint channel,jshortArray arr){
+API void FN(push)(JNIEnv* env,jobject,jint channel,jshortArray arr){
     int n=env->GetArrayLength(arr);
     int16_t temp[480];
     if(n>480 || unsigned(channel)>1)return;
     env->GetShortArrayRegion(arr,0,n,temp);
     engine->queue[channel].push(temp,n,1);
 }
-API(error) jint FN(error)(JNIEnv*,jobject){return engine?engine->error.load():0;}
-API(stats) jstring FN(stats)(JNIEnv* env,jobject,jintArray meters){
+API jint FN(error)(JNIEnv*,jobject){return engine?engine->error.load():0;}
+API jstring FN(stats)(JNIEnv* env,jobject,jintArray meters){
     std::ostringstream s;
     if(engine){
         for(auto stream:{engine->input,engine->output}) if(stream){
@@ -130,8 +130,21 @@ API(stats) jstring FN(stats)(JNIEnv* env,jobject,jintArray meters){
              <<"\nbuffer "<<AAudioStream_getBufferSizeInFrames(stream)<<"/"<<AAudioStream_getBufferCapacityInFrames(stream)
              <<" frames  burst "<<AAudioStream_getFramesPerBurst(stream)<<"  xruns "<<AAudioStream_getXRunCount(stream)
              <<"\ncallback "<<t.frames.load()<<" frames  gap "<<t.gap.load()<<" us\n";
+            // Project the app-side frame counter onto the audio endpoint clock.
+            // This excludes downstream TV, DAC and acoustic propagation.
+            int64_t pos=0,stamp=0;
+            if(AAudioStream_getTimestamp(stream,CLOCK_MONOTONIC,&pos,&stamp)==AAUDIO_OK && stamp>0){
+                int64_t cursor=in?AAudioStream_getFramesRead(stream):AAudioStream_getFramesWritten(stream);
+                timespec now;
+                clock_gettime(CLOCK_MONOTONIC,&now);
+                double delta=(cursor-pos)/48.0-(now.tv_sec*1000000000LL+now.tv_nsec-stamp)/1e6;
+                double estimate=in?-delta:delta;
+                if(estimate>=0 && estimate<2000)
+                    s<<"Endpoint estimate "<<std::round(estimate*10)/10<<" ms (excludes TV)\n";
+                else s<<"Endpoint estimate unavailable\n";
+            }else s<<"No endpoint timestamp\n";
         }
-        for(int i=0;i<(engine->mode==2?2:1);i++){
+        for(int i=0;i<(engine->mode>=2?2:1);i++){
             auto& q=engine->queue[i];
             jint peak=q.peak.exchange(0);
             env->SetIntArrayRegion(meters,i,1,&peak);
@@ -142,4 +155,12 @@ API(stats) jstring FN(stats)(JNIEnv* env,jobject,jintArray meters){
         }
     }
     return env->NewStringUTF(s.str().c_str());
+}
+API jint FN(outputId)(JNIEnv*,jobject){
+    return engine && engine->output ? AAudioStream_getDeviceId(engine->output) : 0;
+}
+API void FN(resize)(JNIEnv*,jobject,jint bursts){
+    if(!engine)return;
+    for(auto stream:{engine->input,engine->output})if(stream)
+        AAudioStream_setBufferSizeInFrames(stream,bursts*AAudioStream_getFramesPerBurst(stream));
 }

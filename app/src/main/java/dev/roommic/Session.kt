@@ -13,6 +13,8 @@ object Audio {
     external fun stop()
     external fun control(master:Float, gain:Float, a:Float, b:Float, target:Int)
     external fun stats(meters:IntArray):String
+    external fun resize(bursts:Int)
+    external fun outputId():Int
     external fun error():Int
     external fun pull(samples:ShortArray):Int
     external fun push(channel:Int, samples:ShortArray)
@@ -25,7 +27,7 @@ data class Config(val mode:Int, val sink:Int, val preset:Int, val bursts:Int,
 class Session : Service() {
     companion object {
         var pending:Config?=null
-        var active:Session?=null
+        @Volatile var active:Session?=null
         var message="Stopped · microphone off"
     }
     lateinit var config:Config
@@ -35,7 +37,9 @@ class Session : Service() {
     var volume=intArrayOf(75,75)
     val silenced=BooleanArray(2)
     var depth=0
+    var bursts=2
     var link:Link?=null
+    private val discovery by lazy { Discovery(this) }
     private var wake:PowerManager.WakeLock?=null
     private var wifi:WifiManager.WifiLock?=null
     private val handler=Handler(Looper.getMainLooper())
@@ -43,7 +47,11 @@ class Session : Service() {
         override fun run(){
             val error=Audio.error()
             val am=getSystemService(AudioManager::class.java)
+            val output=Audio.outputId()
+            val route=am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).find{it.id==output}
             val reason=when {
+                output>0 && config.sink!=0 && output!=config.sink -> "Selected output unavailable"
+                route?.type in listOf(7,8,23,26,27,30) -> "Disconnect Bluetooth audio"
                 error!=0 -> "Audio disconnected ($error)"
                 link?.failure!=null -> link?.failure
                 config.mode!=2 && (am.isMicrophoneMute || am.mode==AudioManager.MODE_IN_CALL ||
@@ -78,14 +86,16 @@ class Session : Service() {
                 .setContentText("Open controls or tap Stop to end session")
                 .setContentIntent(open).setOngoing(true)
                 .addAction(Notification.Action.Builder(null,"Stop",stop).build()).build()
+            val captureType=if(Build.VERSION.SDK_INT>=30) FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
             startForeground(1,note,when(config.mode){
-                1->FOREGROUND_SERVICE_TYPE_MICROPHONE
+                1->captureType
                 2->FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-                else->FOREGROUND_SERVICE_TYPE_MICROPHONE or FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                else->captureType or FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
             })
             val am=getSystemService(AudioManager::class.java)
             val mic=if(config.mode==2)0 else am.getDevices(AudioManager.GET_DEVICES_INPUTS)
                 .firstOrNull{it.type==AudioDeviceInfo.TYPE_BUILTIN_MIC}?.id ?: error("Built-in mic unavailable")
+            bursts=config.bursts
             depth=config.target
             val code=Audio.start(config.mode,mic,config.sink,config.preset,config.bursts,depth,config.exclusive)
             check(code>=0){"AAudio error $code · try shared or system output"}
@@ -94,6 +104,7 @@ class Session : Service() {
                 link=Link(config).also{it.start()}
                 wifi=getSystemService(WifiManager::class.java)?.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY,"RoomMic:link")?.apply{acquire()}
             }
+            if(config.mode==2)discovery.advertise()
             wake=getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"RoomMic:audio").apply{acquire()}
             am.registerAudioDeviceCallback(routes,handler)
             active=this
@@ -108,13 +119,14 @@ class Session : Service() {
     }
     fun finishSession(reason:String){
         muted=true
-        applyLevels()
+        if(::config.isInitialized)applyLevels()
         message="$reason · stopping"
         stopSelf()
     }
     override fun onDestroy(){
         handler.removeCallbacksAndMessages(null)
         getSystemService(AudioManager::class.java).unregisterAudioDeviceCallback(routes)
+        discovery.close()
         link?.shutdown()
         Audio.stop()
         if(wake?.isHeld==true)wake?.release()
