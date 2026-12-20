@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=RoomMic
+Comment=Mix up to four wireless microphones
+Exec=/usr/bin/roommic-gui
+Icon=roommic
+Categories=AudioVideo;Audio;Mixer;
+Terminal=false
+StartupNotify=true

@@ -83,6 +83,48 @@ The singer found this configuration probably usable during a short voice test. T
 
 Use a Linux PC on wired Ethernet with direct analog 3.5 mm or USB DAC output into the amplifier (bypassing TV HDMI audio latency). PipeWire mixes RoomMic's low-latency stream alongside browser audio (such as KaraFun Web in Chromium/Chrome) on the same output without audio-focus conflicts. Supports up to 4 simultaneous singers with reordering, per-channel gain/mute, live queue target tuning, and optional Avahi DNS-SD discovery (`_roommic._udp`).
 
+### Desktop mixer
+
+![RoomMic mixer showing simulated input levels](docs/linux-mixer.png)
+
+*Preview with simulated singers. The sample code and measurements are illustrative.*
+
+The window runs the same PipeWire receiver as the terminal. It starts a new muted room at 48 kHz, requesting a 128-frame quantum, 12 ms queue target and 25% master volume. No SSH access from the development Mac is needed. Use the NUC's logged-in graphical desktop for the window. You can install the package through your existing SSH session.
+
+**Install the Ubuntu 24.04 x86-64 package**
+
+1. Stop any existing terminal receiver with `q` and Return. Place `roommic_0.2.0_amd64.deb` on the NUC.
+2. In the directory containing the package, run `sudo apt install ./roommic_0.2.0_amd64.deb`. Apt may need network access for missing dependencies.
+3. Open **RoomMic** in the NUC's Applications menu. Alternatively run `roommic-gui --fullscreen` from a terminal in the desktop session. Run as the desktop user. PipeWire should already be running in that session.
+
+**Build the GUI from this repository instead**
+
+Install the receiver build dependencies below and `sudo apt install python3-pyqt6`. From the project root, run `linux/build.sh` and then `/usr/bin/python3 linux/gui.py`. On x86-64 Ubuntu 24.04, `python3 linux/package.py` packages the built receiver and window into `build/roommic_0.2.0_amd64.deb`. The terminal-only receiver still works without Qt.
+
+**First sound check**
+
+1. Select the wired output in Ubuntu Sound settings and start with the amplifier turned down. Check that the mixer shows PipeWire and **Master muted**. Use the displayed receiver IP and code in the phone app. **Hide** conceals the code on shared screens. Stop and restart the receiver to generate a new one.
+2. Unmute the phone. Its input meter should move as you speak. Mic meters are before the channel faders, so a muted channel can still show input. **CLIP** means reduce the phone gain. A connected phone sending silence can still count as active.
+3. Click **Unmute master**. Confirm that the master meter responds and the selected speakers play. Master shows the signal after the limiter, before the operating system and amplifier. **Esc** mutes all RoomMic output while the window has focus. **F11** toggles full screen. These are local shortcuts. Use the phone's mute when KaraFun has focus.
+4. Open **Show details** for callback gap, requested output, packet duration, jitter, late packets, queue empties, overflows, skipped frames and resampling trim. Queue depth is shown in ms on each channel. Orange warnings flag recent queue interruptions. Adjust the target in the top bar while running. A smaller target can increase dropouts. Confirm stability before lowering it. PipeWire's reported delay is an estimate for one part of the path. It cannot measure sound leaving a speaker.
+5. **Stop receiver** or close the window to stop the receiver. Stop capture separately on the phones. Faders and mute follow the channel slot if a phone is replaced. After restart, every channel starts at 75%, the master is muted, and the current queue target is retained while the window stays open.
+
+Optional launch flags include `--quantum 128 --target 12 --master 25 --sink NODE_NAME --bind PRIVATE_IP --no-mdns --fullscreen`. Omit `--sink` for the system default. For a large TV with small text try `QT_SCALE_FACTOR=1.5 roommic-gui --fullscreen`.
+
+**Troubleshooting and testing**
+
+If the receiver port is busy, quit any other receiver on that host before starting. If the output is idle, check `wpctl status`, desktop session and sink selection. If discovery fails, enter the displayed private IP manually. The GUI communicates with its child over private pipes. It does not open an HTTP control port. The child exits on control-pipe closure or four seconds without a GUI heartbeat.
+
+Run the following from the project root to exercise commands, output metering, stop/restart and errors without a sound device. This fixture simulates input and PipeWire status, and uses the real receiver core and panel message format.
+
+```sh
+mkdir -p .tools
+g++ -std=c++20 -O2 -Wall -Wextra tools/panel_fixture.cpp -lcrypto -o .tools/panel-fixture
+QT_QPA_PLATFORM=offscreen /usr/bin/python3 tools/panel_test.py
+```
+
+### Terminal receiver
+
 Install build dependencies on Ubuntu 24.04 and build:
 
 ```sh
@@ -91,10 +133,10 @@ sudo apt install -y g++ pkg-config libpipewire-0.3-dev libssl-dev avahi-utils
 linux/build.sh
 ```
 
-If Ubuntu's firewall (`ufw`) is active, allow RoomMic's UDP port on your LAN:
+If Ubuntu's firewall (`ufw`) is active, allow RoomMic's UDP port on your LAN. Replace YOUR_LAN_CIDR with the local network range:
 
 ```sh
-sudo ufw allow 41748/udp
+sudo ufw allow from YOUR_LAN_CIDR to any port 41748 proto udp
 ```
 
 Select your analog 3.5 mm or USB DAC output in Ubuntu Sound settings (or list PipeWire sinks with `pactl list short sinks` and pass `--sink <node.name>`), then run:

@@ -275,6 +275,8 @@ public:
     ChannelSlot& channel(size_t idx) { return channels_[idx]; }
     const ChannelSlot& channel(size_t idx) const { return channels_[idx]; }
 
+    int take_output_peak() { return output_peak_.exchange(0); }
+
     uint64_t bad_packets() const { return bad_packets_; }
 
     void flush_timeouts(int64_t now_ns) {
@@ -358,6 +360,7 @@ public:
         const unsigned target = target_frames_.load();
         const float goal = master_live_.load() ? master_level_.load() : 0.0f;
 
+        float peak = 0;
         unsigned done = 0;
         while (done < frames) {
             const unsigned chunk = std::min<unsigned>(frames - done, 4096u);
@@ -370,11 +373,14 @@ public:
                 master_ramp_ += std::clamp(goal - master_ramp_, -0.004f, 0.004f);
                 const float v = mono[i] * master_ramp_;
                 const float limited = v / (1.0f + std::abs(v));
+                peak = std::max(peak, std::abs(limited));
                 dst[2 * i] = limited;
                 dst[2 * i + 1] = limited;
             }
             done += chunk;
         }
+        const int sample = int(peak * 32768.f);
+        if (sample > output_peak_.load()) output_peak_.store(sample);
     }
 
 private:
@@ -437,6 +443,7 @@ private:
     std::atomic<unsigned> target_frames_{12 * 48};
     std::atomic<bool> master_live_{false};
     std::atomic<float> master_level_{0.25f};
+    std::atomic<int> output_peak_{0};
     float master_ramp_ = 0.0f;
 };
 

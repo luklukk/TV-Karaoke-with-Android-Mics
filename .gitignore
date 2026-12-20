@@ -7,3 +7,4 @@ build/
 .cxx/
 *.wav
 *.log
+__pycache__/

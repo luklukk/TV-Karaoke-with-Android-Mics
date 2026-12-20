@@ -98,3 +98,11 @@ The singer judged the S25 Ultra → MacBook Pro built-in speakers path probably 
 ## USB expansion identification
 
 ADB product wayne, Realtek RTD1325, Android 14, build UKRB.260113.075.A1 match the [2026 onn 4K stick, DV6137 / WS137K4](https://www.androidtv-guide.com/streaming-gaming/onn-walmart-stick-2026/). [Published connector description](https://androidpctv.com/walmart-onn-4k-streaming-device-2026/) lists one USB-C power port and HDMI. Two Linux root hubs do not imply two physical connectors. ADB confirmed android.hardware.usb.host and USB Device Out / USB Headset Out policy routes. No USB device, DAC or Ethernet interface present during inspection. The model code and connector count are inferred from published hardware information. Verify a powered USB-C host hub and class-compliant DAC before assuming dual-app audio routing or latency improvement. No device settings changed.
+
+## 2026-12-20 · Ubuntu NUC desktop mixer 0.2.0
+
+The user reports the initial terminal receiver runs on the NUC. The existing SSH session stays on the other laptop. No connection to the NUC was made from this workspace.
+
+Added a PyQt6 desktop window with a private pipe to the C++ receiver. It starts muted, displays the pairing code, four channels and post-limiter master peak, and provides gain, channel mute, emergency master mute, live queue target, status and detailed timing/counter readouts. The packet loop sends compact snapshots at approximately 15 Hz with nonblocking writes. Only peak tracking was added to the PipeWire callback. No GUI code runs there. A second receiver cannot silently share the same bind address. Closing the parent pipe or losing the GUI heartbeat shuts down the child. The terminal interface still works independently.
+
+Local validation included the Linux core tests, a real Qt offscreen window connected to a simulated receiver using the same control functions, mouse and keyboard faders, room code visibility, stop/restart, Escape mute, errors and teardown. Cross-compiled x86-64 ELF using Ubuntu Noble PipeWire 1.0.5 and OpenSSL 3 libraries with Zig 0.13. Inspected shared library dependencies and checked Debian package contents. The preview uses synthetic data. Package installation, PipeWire session behavior, hardware playback, simultaneous KaraFun and acoustic latency remain unverified on the NUC.

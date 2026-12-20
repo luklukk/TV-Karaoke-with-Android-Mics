@@ -1,6 +1,7 @@
 // RoomMic multi-channel Linux PipeWire receiver (Ubuntu 24.04+).
 // Uses the same encrypted UDP protocol and queue.h engine as Android RoomMic.
 #include "core.h"
+#include "panel.h"
 
 #include <pipewire/pipewire.h>
 #include <spa/param/audio/format-utils.h>
@@ -378,6 +379,7 @@ int main(int argc, char** argv) {
     int seconds = 0;
     bool use_mdns = true;
     bool quiet = false;
+    bool panel = false;
 
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -407,6 +409,9 @@ int main(int argc, char** argv) {
             seconds = atoi(need_val("--seconds"));
         } else if (arg == "--no-mdns") {
             use_mdns = false;
+        } else if (arg == "--panel") {
+            panel = true;
+            quiet = true;
         } else if (arg == "--quiet") {
             quiet = true;
         } else {
@@ -479,8 +484,7 @@ int main(int argc, char** argv) {
         perror("socket");
         return 1;
     }
-    int reuse = 1;
-    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+    // A second receiver on the same address would silently steal the first one's packets.
     // Hint voice DSCP EF on outgoing receipts when LAN honors it.
     int tos = 46 << 2;
     setsockopt(fd, IPPROTO_IP, IP_TOS, &tos, sizeof(tos));
@@ -526,27 +530,44 @@ int main(int argc, char** argv) {
         mdns_pid = start_mdns_advertisement();
     }
 
-    const bool interactive = isatty(STDIN_FILENO) && isatty(STDOUT_FILENO);
-    printf("RoomMic Linux PipeWire receiver · 48 kHz · %zu channels · quantum %u (%.2f ms) · target %u ms · MUTED\n",
-           roommic::kMaxChannels, quantum, double(quantum) / 48.0, target_ms);
-    if (!sink_name.empty()) {
-        printf("Sink    : %s\n", sink_name.c_str());
-    }
-    print_key(display_ip, detected_iface, room_code);
-    if (use_mdns) {
-        if (mdns_pid > 0) {
-            puts("mDNS    : advertising _roommic._udp (Find receiver in phone app)");
+    const bool interactive = !panel && isatty(STDIN_FILENO) && isatty(STDOUT_FILENO);
+    std::string control;
+    if (panel) {
+        // Only validated IPs and freshly generated codes enter the startup message.
+        if (!explicit_key.empty() || isatty(STDOUT_FILENO)) {
+            fprintf(stderr, "The panel requires a private pipe and a generated code.\n");
+            g_stop = 1;
         } else {
-            puts("mDNS    : avahi-publish-service not found (optional: sudo apt install avahi-utils)");
+            signal(SIGPIPE, SIG_IGN);
+            printf("{\"ip\":\"%s\",\"code\":\"%s\",\"quantum\":%u}\n",
+                   display_ip.c_str(), room_code.c_str(), quantum);
+            fflush(stdout);
+            if (fcntl(STDOUT_FILENO, F_SETFL, fcntl(STDOUT_FILENO, F_GETFL) | O_NONBLOCK) < 0)
+                g_stop = 1;
         }
+    } else {
+        printf("RoomMic Linux PipeWire receiver · 48 kHz · %zu channels · quantum %u (%.2f ms) · target %u ms · MUTED\n",
+               roommic::kMaxChannels, quantum, double(quantum) / 48.0, target_ms);
+        if (!sink_name.empty()) {
+            printf("Sink    : %s\n", sink_name.c_str());
+        }
+        print_key(display_ip, detected_iface, room_code);
+        if (use_mdns) {
+            if (mdns_pid > 0) {
+                puts("mDNS    : advertising _roommic._udp (Find receiver in phone app)");
+            } else {
+                puts("mDNS    : avahi-publish-service not found (optional: sudo apt install avahi-utils)");
+            }
+        }
+        if (interactive) {
+            print_help();
+        }
+        fflush(stdout);
     }
-    if (interactive) {
-        print_help();
-    }
-    fflush(stdout);
 
     const int64_t start_ns = monotonic_ns();
-    int64_t next_report_ns = start_ns + 1'000'000'000LL;
+    int64_t last_control_ns = start_ns;
+    int64_t next_report_ns = start_ns + (panel ? 0 : 1'000'000'000LL);
     uint8_t packet[1024];
 
     while (!g_stop) {
@@ -556,6 +577,20 @@ int main(int argc, char** argv) {
         const double elapsed_s = double(now - start_ns) / 1e9;
         if (seconds > 0 && elapsed_s >= double(seconds)) break;
 
+        // Fail closed if the desktop event loop freezes with a live microphone.
+        if (panel && now-last_control_ns > 4'000'000'000LL) break;
+        if (panel && now >= next_report_ns) {
+            // One atomic pipe write. Skip stale frames if the desktop is busy.
+            const auto state = static_cast<pw_stream_state>(audio.state.load());
+            const auto snapshot = roommic::panel_snapshot(core, {
+                pw_stream_state_as_string(state), audio.burst_frames.load(),
+                audio.callback_gap_us.load(), audio.pw_delay_us.load(), audio.callbacks.load()
+            }, now);
+            if (snapshot.size() > 4096) break;
+            const auto n = write(STDOUT_FILENO, snapshot.data(), snapshot.size());
+            if (n < 0 && errno != EAGAIN && errno != EINTR) break;
+            next_report_ns = now + 66'666'667LL;
+        }
         if (!quiet && now >= next_report_ns) {
             print_status(elapsed_s, core, audio, now);
             next_report_ns = now + 1'000'000'000LL;
@@ -563,12 +598,29 @@ int main(int argc, char** argv) {
 
         pollfd fds[2]{
             {fd, POLLIN, 0},
-            {interactive ? STDIN_FILENO : -1, POLLIN, 0},
+            {(interactive || panel) ? STDIN_FILENO : -1, POLLIN, 0},
         };
         const int ready = poll(fds, 2, 5);
         if (ready < 1) continue;
 
-        if (fds[1].revents & POLLIN) {
+        if (panel && (fds[1].revents & (POLLHUP | POLLERR | POLLNVAL))) break;
+        if (panel && (fds[1].revents & POLLIN)) {
+            char chunk[512];
+            const auto n = read(STDIN_FILENO, chunk, sizeof chunk);
+            if (n <= 0) break;
+            last_control_ns = now;
+            control.append(chunk, size_t(n));
+            size_t eol;
+            while ((eol=control.find('\n')) != std::string::npos) {
+                if (!roommic::panel_command(core, control.substr(0,eol).c_str())) {
+                    g_stop = 1;
+                    break;
+                }
+                control.erase(0,eol+1);
+            }
+            if (control.size()>128 || g_stop) break;
+            next_report_ns = now;
+        } else if (fds[1].revents & POLLIN) {
             char line[128]{};
             if (!fgets(line, sizeof(line), stdin)) break;
             char cmd = 0;
@@ -658,6 +710,6 @@ int main(int argc, char** argv) {
     audio.stop();
     pw_deinit();
     close(fd);
-    puts("RoomMic Linux receiver stopped.");
+    if (!panel) puts("RoomMic Linux receiver stopped.");
     return 0;
 }
