@@ -6,7 +6,7 @@ import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.*
 
-/** Opt-in, two-device test. The receiver master and the phone microphone stay muted. */
+/** Opt-in two-device test. Live mode requires an explicit, time-limited invocation. */
 class WirelessBench {
     private val inst=InstrumentationRegistry.getInstrumentation()
     private val ctx=inst.targetContext
@@ -16,7 +16,21 @@ class WirelessBench {
         Assume.assumeTrue(role in listOf("receiver","synthetic","muted"))
         val host=args.getString("host")!!
         privateAddress(host)
-        val key=args.getString("room")!!
+        val live=args.getString("audible")=="once"
+        val duration=args.getString("seconds","15").toInt()
+        val key=if(live && role=="receiver"){
+            // Only ciphertext crosses the legacy TV ADB link.
+            val pub=android.util.Base64.decode(args.getString("pub"),android.util.Base64.DEFAULT)
+            val rsa=java.security.KeyFactory.getInstance("RSA").generatePublic(java.security.spec.X509EncodedKeySpec(pub))
+            val cipher=javax.crypto.Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding")
+            cipher.init(javax.crypto.Cipher.ENCRYPT_MODE,rsa,javax.crypto.spec.OAEPParameterSpec(
+                "SHA-256","MGF1",java.security.spec.MGF1ParameterSpec.SHA256,javax.crypto.spec.PSource.PSpecified.DEFAULT))
+            roomKey().also{
+                val sealed=android.util.Base64.encodeToString(cipher.doFinal(it.toByteArray()),android.util.Base64.NO_WRAP)
+                ctx.openFileOutput("sealed.bench",0).use{file->file.write(sealed.toByteArray())}
+            }
+        }else args.getString("room")!!
+        if(live)require(duration in 1..45 && role!="synthetic")
         require(key.matches(Regex("[a-f0-9]{32}")))
         val mode=if(role=="receiver")2 else 1
         val frames=args.getString("frames","120").toInt()
@@ -47,10 +61,28 @@ class WirelessBench {
             }
             val am=ctx.getSystemService(AudioManager::class.java)
             Log.i(tag,"sinks "+am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).joinToString{"${it.id}=${it.type}"})
-            repeat(args.getString("seconds","15").toInt()*4){i->
+            val deadline=android.os.SystemClock.elapsedRealtime()+duration*1000L
+            var activated=false
+            for(i in 0 until duration*4){
+                if(android.os.SystemClock.elapsedRealtime()>=deadline)break
                 inst.runOnMainSync{
                     val session=Session.active
-                    if(source==null)check(session?.muted==true){Session.message}
+                    if(source==null)check(session!=null){Session.message}
+                    if(!live && session!=null)check(session.muted)
+                    if(live && session!=null){
+                        if(mode==2)check(am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any{
+                            it.id==Audio.outputId() && it.type==android.media.AudioDeviceInfo.TYPE_HDMI
+                        })
+                        if(activated && session.muted)error("User muted")
+                        if(!activated && (mode==2 || session.link?.status?.contains("RTT")==true)){
+                            session.master=42
+                            session.gain=250
+                            session.muted=false
+                            session.applyLevels()
+                            activated=true
+                            Log.i(tag,"live $role")
+                        }
+                    }
                     val link=checkNotNull(source?:session?.link)
                     check(link.failure==null){link.failure.orEmpty()}
                     val meters=IntArray(2)
@@ -60,6 +92,7 @@ class WirelessBench {
                 Thread.sleep(250)
             }
         }finally{
+            if(live && mode==2)ctx.deleteFile("sealed.bench")
             source?.shutdown()
             inst.runOnMainSync{Session.active?.finishSession("Stopped");activity.finish()}
             Thread.sleep(400)
