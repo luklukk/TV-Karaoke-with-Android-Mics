@@ -8,6 +8,7 @@ android {
     ndkVersion = "27.0.12077973"
     defaultConfig {
         applicationId = "dev.roommic"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 29
         targetSdk = 36
         versionCode = 1
@@ -25,3 +26,7 @@ android {
     }
 }
 kotlin { jvmToolchain(21); compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
+dependencies {
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+}

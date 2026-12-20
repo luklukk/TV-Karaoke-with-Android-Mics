@@ -90,8 +90,8 @@ API(start) jint FN(start)(JNIEnv*,jobject,jint mode,jint mic,jint sink,jint pres
     e->mode=mode;
     e->target=target;
     int rc=0;
-    if(mode!=1) rc=e->open(false,sink,preset,exclusive && mode==0,bursts);
-    if(rc>=0 && mode!=2) rc=e->open(true,mic,preset,exclusive,bursts);
+    if(mode==0 || mode==2) rc=e->open(false,sink,preset,exclusive && mode==0,bursts);
+    if(rc>=0 && (mode==0 || mode==1)) rc=e->open(true,mic,preset,exclusive,bursts);
     return rc;
 }
 API(stop) void FN(stop)(JNIEnv*,jobject){delete engine;engine=nullptr;}
@@ -106,7 +106,7 @@ API(control) void FN(control)(JNIEnv*,jobject,jfloat master,jfloat gain,jfloat a
 API(pull) jint FN(pull)(JNIEnv* env,jobject,jshortArray arr){
     int n=env->GetArrayLength(arr);
     int16_t temp[480];
-    if(n>480 || !engine->queue[0].pop(temp,n))return 0;
+    if(n>480 || !engine->queue[engine->mode==3?1:0].pop(temp,n))return 0;
     env->SetShortArrayRegion(arr,0,n,temp);
     return n;
 }
