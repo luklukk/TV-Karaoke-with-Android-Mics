@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(roommic)
-add_library(roommic SHARED engine.cpp)
+add_library(roommic SHARED engine.cpp output_test.cpp)
 target_compile_features(roommic PRIVATE cxx_std_20)
 target_compile_options(roommic PRIVATE -O2 -Wall)
 target_link_libraries(roommic aaudio)

@@ -59,3 +59,18 @@ SmokeTest grants emulator mic permission and skips non-SDK products. LocalBench 
 Use [the acoustic procedure](MEASURE.md). Log a fresh row for each change. Verify 10 minutes per promising configuration, then a longer two-singer run. Record dropouts even if no counters move.
 
 Remaining work includes adaptive jitter target tuning, longer drift and disconnect tests, route and capture interruption testing, 4 channels, QR pairing, device-specific tuning, and polished UI. Vocal EQ, gate, compressor, reverb, echo and feedback suppression await a measured dry baseline. No latency or feedback guarantee.
+
+## Optional Mac receiver for a direct wired microphone path
+
+Use the Mac as the microphone receiver and leave KaraFun on the TV. Start with wired headphones. Alternatively, with the amplifier turned down, connect the Mac headphone output to one Fosi RCA input using a stereo 3.5 mm to dual RCA cable. Keep Bluetooth disconnected from the amplifier. This sends vocals to wired speakers while the backing track remains on the TV. It does not mix both sources into the same RCA input.
+
+The prototype needs Apple command line tools and OpenSSL 3 (installed here via Homebrew). Set OPENSSL_PREFIX on other installations. Select a built-in or USB output at 48 kHz before launch. Replace MAC_PRIVATE_IP with the LAN address of the Mac. The receiver binds only that IPv4 address. Use a trusted network. The optional 128-frame request temporarily changes the selected audio device's system-wide buffer while running. Omit ROOMMIC_FRAMES to leave it unchanged. Normal exit, Ctrl-C and termination request restoration. A forced kill or crash can prevent that.
+
+```sh
+mac/build.sh
+ROOMMIC_FRAMES=128 .tools/roommic-mac MAC_PRIVATE_IP 16 300
+```
+
+1. Enter the Mac IP and fresh displayed key manually on the phone. Choose Voice Performance, exclusive, 5 ms packets and Custom with one burst. Start capture muted. Watch for receipts. The Mac accepts one sender for the lifetime of the process.
+2. Turn down hardware volume first. Keep the phone away from the speakers. Unmute the phone and enter **u** then Return on the Mac to enable 20% master playback. **m** then Return mutes. **q** then Return ends the receiver. Stop capture on the phone separately. Stop before unplugging headphones. If the sender restarts, restart the receiver to issue a fresh key.
+3. This is a single-input bench receiver with no discovery, reordering or vocal effects. The final argument is a run timeout in seconds. The CLI reports the callback's scheduled lead in microseconds, queue depth, peak and frame loss indicators. Neither scheduled lead nor network RTT establishes acoustic latency. See [tests](MEASURE.md).

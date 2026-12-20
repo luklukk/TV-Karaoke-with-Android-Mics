@@ -1,0 +1,16 @@
+ex=false game=false ch=1 i16=false device=395 actual=shared burst=384 buffer=384 xruns=0 n=24 median_ms=40.90
+ex=false game=false ch=1 i16=true device=395 actual=shared burst=384 buffer=384 xruns=0 n=24 median_ms=40.88
+ex=false game=false ch=2 i16=false device=395 actual=shared burst=384 buffer=384 xruns=0 n=24 median_ms=39.86
+ex=false game=false ch=2 i16=true device=395 actual=shared burst=384 buffer=384 xruns=0 n=24 median_ms=40.38
+ex=false game=true ch=1 i16=false device=395 actual=shared burst=384 buffer=384 xruns=0 n=24 median_ms=39.13
+ex=false game=true ch=1 i16=true device=395 actual=shared burst=384 buffer=384 xruns=0 n=24 median_ms=39.38
+ex=false game=true ch=2 i16=false device=395 actual=shared burst=384 buffer=384 xruns=0 n=24 median_ms=39.11
+ex=false game=true ch=2 i16=true device=395 actual=shared burst=384 buffer=384 xruns=0 n=24 median_ms=39.46
+ex=true game=false ch=1 i16=false device=395 actual=shared burst=384 buffer=384 xruns=0 n=24 median_ms=40.89
+ex=true game=false ch=1 i16=true device=395 actual=shared burst=384 buffer=384 xruns=0 n=24 median_ms=40.20
+ex=true game=false ch=2 i16=false device=395 actual=shared burst=384 buffer=384 xruns=0 n=24 median_ms=41.13
+ex=true game=false ch=2 i16=true device=395 actual=shared burst=384 buffer=384 xruns=0 n=24 median_ms=40.40
+ex=true game=true ch=1 i16=false device=395 actual=shared burst=384 buffer=384 xruns=0 n=24 median_ms=38.92
+ex=true game=true ch=1 i16=true device=395 actual=shared burst=384 buffer=384 xruns=0 n=24 median_ms=39.47
+ex=true game=true ch=2 i16=false device=395 actual=shared burst=384 buffer=384 xruns=0 n=24 median_ms=39.78
+ex=true game=true ch=2 i16=true device=395 actual=shared burst=384 buffer=384 xruns=0 n=24 median_ms=52.36

@@ -50,3 +50,22 @@ adb -s "$PHONE_SERIAL" uninstall dev.roommic.test
 ```
 
 The script uses 240-frame packets, one requested burst and a 24 ms target. KARAFUN=1 opens the installed TV app six seconds after launching the sender. It does not start a song. Local logs in .tools are overwritten on subsequent runs. Check the report for receiver PCM, a nonzero synthetic peak in the receiver log, sequence gaps, queue starvation, dropped frames and receipts. Test runner success alone only verifies the process completed. The analyzer uses periodic status samples and includes the receiver's brief post-stream tail. Repeated and missed receipts bias its RTT distribution. Queue empty count may include the final drain. No one-way or acoustic delay follows directly from these metrics.
+
+## Output path comparison
+
+On the TV, install the current debug APK and matching test APK, pause playback and run this silent AAudio sweep. It opens 16 streams sequentially, without microphone capture. The debug-only native runner uses the same format-specific burst target of one burst for each configuration.
+
+```sh
+adb -s SERIAL shell am instrument -w -e class dev.roommic.OutputTest -e outputs silent dev.roommic.test/androidx.test.runner.AndroidJUnitRunner
+adb -s SERIAL logcat -d -v raw -s RoomMicOut:I > output.log
+python3 tools/output_report.py output.log
+```
+
+For a silent comparison using the Mac, build mac/build.sh, install the current test and debug APKs on the phone and run these from the repository root. The phone generates 5 ms PCM packets. No microphone is opened. Remove the temporary dev.roommic.test packages after testing.
+
+```sh
+python3 mac/synthetic.py MAC_PRIVATE_IP PHONE_SERIAL 16 > mac.log
+python3 mac/report.py mac.log
+```
+
+A Core Audio host timestamp measures scheduled presentation relative to callback entry. AAudio's estimate projects its written cursor onto a hardware timestamp. These are different clocks and APIs with different endpoint semantics. Use each as a screening metric only. Compare acoustic trials before concluding how much delay is saved.

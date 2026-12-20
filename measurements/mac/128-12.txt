@@ -1,0 +1,3 @@
+lead_us 73 samples, median 4210.0 p95 4216.0
+queue_ms 73 samples, median 21.04 p95 27.62
+{'live': '0', 'burst': '128', 'lead_us': '4211', 'packets': '3617', 'missing': '0', 'late': '0', 'queue_ms': '0.00', 'empty': '6', 'skipped': '2448', 'peak': '512'}
