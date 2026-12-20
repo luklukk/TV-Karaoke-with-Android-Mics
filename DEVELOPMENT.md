@@ -25,3 +25,25 @@ Append a row per condition. See [procedure](MEASURE.md).
 | Date / device builds | Route / KaraFun | Preset / actual mode / bursts | Packet / target / singers | RTT / gaps / xruns | Acoustic median / p95 / range / n | Changes and listening notes |
 |---|---|---|---|---|---|---|
 | Pending | S25 wired local | Balanced | Local | — | Unmeasured | First baseline |
+
+## 2026-12-20 · Galaxy S25 Ultra physical test
+
+SM-S938U1, Android 17 API 37 arm64. The phone advertises low-latency and pro audio plus USB host. Android reports no guaranteed unprocessed source support. Device 22 built-in mic and device 3 speaker negotiated 48 kHz low latency with 96-frame bursts. Both shared and exclusive requests succeeded. No wired or USB audio output was connected.
+
+Initial silent sweep sampled each of six configurations 40 times after startup. For voice recognition, two bursts and a 4 ms target, median endpoint estimates for shared input/output were 5.7/14.35 ms. Exclusive estimates were 3.0/9.4 ms. Queue medians were roughly 2.5 ms. Acoustic results below show why those estimates alone cannot establish actual latency.
+
+[Acoustic method](MEASURE.md) · [comparison](measurements/s25/compare.txt) · [4 ms queue](measurements/s25/performance.txt) · [repeat](measurements/s25/confirm.txt). All times in ms. Targets below one callback are floored to one callback. Empty counts include startup. All rows recorded zero AAudio xruns, queue overflows and skipped frames.
+
+| Input | Access | Bursts / target | Valid / sent | Median | p95 | Range | Empty |
+|---|---|---|---|---|---|---|---|
+| Voice recognition | Shared | 2 / 4 | 19/22 | 46.42 | 46.42 | 46.42–46.42 | 1 |
+| Voice recognition | Exclusive | 2 / 4 | 22/22 | 36.96 | 36.96 | 36.96–36.96 | 0 |
+| Voice recognition | Exclusive | 1 / 1 | 21/22 | 34.38 | 35.02 | 33.90–35.08 | 5 |
+| Unprocessed request | Exclusive | 1 / 1 | 18/22 | 33.73 | 33.73 | 33.73–33.73 | 1 |
+| Mic | Exclusive | 1 / 1 | 19/22 | 34.31 | 34.31 | 34.19–34.31 | 0 |
+| Voice performance | Exclusive | 1 / 4 | 25/25 | 35.10 | 35.48 | 34.38–35.52 | 0 |
+| Voice recognition | Exclusive | 1 / 4 | 25/25 | 35.38 | 35.77 | 34.65–35.79 | 0 |
+| Mic | Exclusive | 1 / 4 | 25/25 | 35.48 | 35.88 | 34.75–35.90 | 0 |
+| Voice performance repeat | Exclusive | 1 / 4 | 23/25 | 34.85 | 35.19 | 34.06–35.21 | 0 |
+
+Added Voice performance to the app. For further testing start with Custom, exclusive, one burst and a 4 ms target. No change to shared defaults. The fastest short run had fewer than 20 accepted chirps and a queue starvation. Differences below 1 ms among presets need longer repeated trials and singing tests. No specific hardware stage can yet be assigned the difference between timestamps and acoustic results. Compare external wired output next. No live mic audio was played, stored on disk or transmitted. Removed instrumentation package and verified the main app had no active service.

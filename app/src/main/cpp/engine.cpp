@@ -16,7 +16,13 @@ struct Timing {
         frames=n;
     }
 };
+#ifndef NDEBUG
+#include "probe.h"
+#endif
 struct Engine {
+#ifndef NDEBUG
+    Probe probe;
+#endif
     AAudioStream *input=nullptr,*output=nullptr;
     Queue queue[2];
     Timing inTime,outTime;
@@ -43,6 +49,11 @@ struct Engine {
         std::fill_n(out,n,0.f);
         for(int c=0;c<(e.mode==2?2:1);c++) e.queue[c].mix(out,n,e.target.load());
         float goal=e.master.load();
+#ifndef NDEBUG
+        if(e.mode==0 && goal==0 && e.probe.process(out,n)){
+            return AAUDIO_CALLBACK_RESULT_CONTINUE;
+        }
+#endif
         for(int i=0;i<n;i++){
             e.ramp+=std::clamp(goal-e.ramp,-0.004f,0.004f);
             float x=out[i]*e.ramp;
@@ -164,3 +175,15 @@ API void FN(resize)(JNIEnv*,jobject,jint bursts){
     for(auto stream:{engine->input,engine->output})if(stream)
         AAudioStream_setBufferSizeInFrames(stream,bursts*AAudioStream_getFramesPerBurst(stream));
 }
+
+#ifndef NDEBUG
+API jboolean Java_dev_roommic_LocalBench_arm(JNIEnv*,jobject,jboolean silent){
+    if(!engine || engine->mode!=0 || engine->master.load()!=0 || engine->probe.cursor.load()!=-1)return false;
+    engine->probe.silent=silent;
+    engine->probe.cursor.store(0);
+    return true;
+}
+API jstring Java_dev_roommic_LocalBench_result(JNIEnv* env,jobject){
+    return env->NewStringUTF(engine?engine->probe.result().c_str():"stopped");
+}
+#endif

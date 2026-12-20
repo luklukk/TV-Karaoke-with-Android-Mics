@@ -1,6 +1,6 @@
 # RoomMic · Android audio prototype
 
-One debug APK for Android 10+ phones and TV devices. Kotlin controls an AAudio C++20 engine. Local monitor, send and two-input receive modes work without a cloud account or internet access. The TV launcher defaults to receive. Physical audio performance and KaraFun coexistence remain unverified. See [development log](DEVELOPMENT.md).
+One debug APK for Android 10+ phones and TV devices. Kotlin controls an AAudio C++20 engine. Local monitor, send and two-input receive modes work without a cloud account or internet access. The TV launcher defaults to receive. S25 Ultra built-in speaker acoustic loopback measured around 35 ms in short exclusive-mode tests. Network audio and KaraFun coexistence still need hardware verification. See [development log](DEVELOPMENT.md).
 
 ## Install and run
 
@@ -42,7 +42,7 @@ adb -s SERIAL install -r app/build/outputs/apk/androidTest/debug/app-debug-andro
 adb -s SERIAL shell am instrument -w dev.roommic.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-The instrumentation suite grants emulator mic permission and starts muted services. It skips non-SDK products. Do not install the test APK on the karaoke devices.
+SmokeTest grants emulator mic permission and skips non-SDK products. LocalBench is opt-in for physical testing with microphone permission granted by the user. See [acoustic tests](MEASURE.md). Remove the test package after benchmarking.
 
 ## Signal path and diagnostics
 

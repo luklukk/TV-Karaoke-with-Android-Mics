@@ -140,7 +140,7 @@ class MainActivity:Activity(){
         val start=button(if(mode==2)"Start receiver muted" else "Start mic capture · signal muted"){}
         label(if(mode==2)"Use a private LAN. Open KaraFun after starting." else
             "Capture continues with the screen off. Stop releases the mic. Use wired headphones for monitoring.")
-        val preset=if(mode!=2)select("Input preset",listOf("Voice recognition","Unprocessed","Mic"))else null
+        val preset=if(mode!=2)select("Input preset",listOf("Voice recognition","Unprocessed","Mic","Voice performance"))else null
         val exclusive=if(mode!=2)add(CheckBox(this).apply{text="Request exclusive audio"})else null
         val packet=if(mode==1)select("Packet duration (ms)",listOf("1","2","2.5","5","10"),2)else null
         val bursts=slider("Custom · bursts",2,8,1){}
@@ -170,7 +170,7 @@ class MainActivity:Activity(){
                 }
                 val profileIndex=profile.selectedItemPosition
                 val device=devices.getOrNull((sink?.selectedItemPosition?:0)-1)?.id?:0
-                Session.pending=Config(mode,device,listOf(6,9,1)[preset?.selectedItemPosition?:0],
+                Session.pending=Config(mode,device,listOf(6,9,1,10)[preset?.selectedItemPosition?:0],
                     listOf(1,2,4,bursts.progress)[profileIndex],
                     48*listOf(1,if(mode==0)4 else 8,32,depth?.progress?:8)[profileIndex],
                     listOf(48,96,120,240,480)[packet?.selectedItemPosition?:2],

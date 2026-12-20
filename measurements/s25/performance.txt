@@ -1,0 +1,94 @@
+routes 2=1, 3=2, 15=18, 22=15, 26=18, 23=15, 30=25 raw=false
+probe 10:1:1:4 0 frames 4798 score 0.0495116 ratio 1.06387
+probe 10:1:1:4 1 frames 1650 score 0.828696 ratio 34.1906
+probe 10:1:1:4 2 frames 1653 score 0.677967 ratio 15.0323
+probe 10:1:1:4 3 frames 1657 score 0.718058 ratio 13.6587
+probe 10:1:1:4 4 frames 1660 score 0.350425 ratio 6.24821
+probe 10:1:1:4 5 frames 1664 score 0.782846 ratio 20.8597
+probe 10:1:1:4 6 frames 1667 score 0.852313 ratio 33.1088
+probe 10:1:1:4 7 frames 1670 score 0.878451 ratio 35.2633
+probe 10:1:1:4 8 frames 1673 score 0.80062 ratio 36.8411
+probe 10:1:1:4 9 frames 1675 score 0.850559 ratio 32.2789
+probe 10:1:1:4 10 frames 1678 score 0.865266 ratio 12.7338
+probe 10:1:1:4 11 frames 1680 score 0.75149 ratio 24.3907
+probe 10:1:1:4 12 frames 1683 score 0.757363 ratio 27.3265
+probe 10:1:1:4 13 frames 1685 score 0.748745 ratio 29.3458
+probe 10:1:1:4 14 frames 1687 score 0.774774 ratio 12.9543
+probe 10:1:1:4 15 frames 1689 score 0.282646 ratio 7.52773
+probe 10:1:1:4 16 frames 1691 score 0.620546 ratio 13.1817
+probe 10:1:1:4 17 frames 1693 score 0.613611 ratio 8.98387
+probe 10:1:1:4 18 frames 1695 score 0.726066 ratio 11.2047
+probe 10:1:1:4 19 frames 1696 score 0.542453 ratio 10.9187
+probe 10:1:1:4 20 frames 1698 score 0.741346 ratio 10.9943
+probe 10:1:1:4 21 frames 1699 score 0.684217 ratio 25.2591
+probe 10:1:1:4 22 frames 1701 score 0.780214 ratio 17.1801
+probe 10:1:1:4 23 frames 1702 score 0.257989 ratio 2.32912
+probe 10:1:1:4 24 frames 1703 score 0.755704 ratio 11.5122
+probe 10:1:1:4 25 frames 1705 score 0.446233 ratio 11.3479
+10:1:1:4 0 IN 48000 Hz  device 22 exclusive low latency | buffer 96/6144 frames  burst 96  xruns 0 | callback 96 frames  gap 1980 us | Endpoint estimate 4.3 ms (excludes TV) | OUT 48000 Hz  device 3 exclusive low latency | buffer 96/3072 frames  burst 96  xruns 0 | callback 96 frames  gap 2001 us | Endpoint estimate 7.4 ms (excludes TV) | #1 queue 1.5 ms  empty 0  full 0  skipped 0 frames  trim -74 ppm
+10:1:1:4 1 IN 48000 Hz  device 22 exclusive low latency | buffer 96/6144 frames  burst 96  xruns 0 | callback 96 frames  gap 1984 us | Endpoint estimate 3.2 ms (excludes TV) | OUT 48000 Hz  device 3 exclusive low latency | buffer 96/3072 frames  burst 96  xruns 0 | callback 96 frames  gap 2004 us | Endpoint estimate 7.1 ms (excludes TV) | #1 queue 3.5 ms  empty 0  full 0  skipped 0 frames  trim -73 ppm
+10:1:1:4 2 IN 48000 Hz  device 22 exclusive low latency | buffer 96/6144 frames  burst 96  xruns 0 | callback 96 frames  gap 2003 us | Endpoint estimate 2.4 ms (excludes TV) | OUT 48000 Hz  device 3 exclusive low latency | buffer 96/3072 frames  burst 96  xruns 0 | callback 96 frames  gap 1997 us | Endpoint estimate 6.9 ms (excludes TV) | #1 queue 3.52083 ms  empty 0  full 0  skipped 0 frames  trim -72 ppm
+10:1:1:4 3 IN 48000 Hz  device 22 exclusive low latency | buffer 96/6144 frames  burst 96  xruns 0 | callback 96 frames  gap 2000 us | Endpoint estimate 3.1 ms (excludes TV) | OUT 48000 Hz  device 3 exclusive low latency | buffer 96/3072 frames  burst 96  xruns 0 | callback 96 frames  gap 2002 us | Endpoint estimate 7.6 ms (excludes TV) | #1 queue 1.52083 ms  empty 0  full 0  skipped 0 frames  trim -71 ppm
+10:1:1:4 4 IN 48000 Hz  device 22 exclusive low latency | buffer 96/6144 frames  burst 96  xruns 0 | callback 96 frames  gap 2006 us | Endpoint estimate 2.5 ms (excludes TV) | OUT 48000 Hz  device 3 exclusive low latency | buffer 96/3072 frames  burst 96  xruns 0 | callback 96 frames  gap 1974 us | Endpoint estimate 8.6 ms (excludes TV) | #1 queue 1.52083 ms  empty 0  full 0  skipped 0 frames  trim -70 ppm
+probe 6:1:1:4 0 frames 1456 score 0.0506039 ratio 1.1029
+probe 6:1:1:4 1 frames 1663 score 0.63091 ratio 13.7873
+probe 6:1:1:4 2 frames 1666 score 0.602064 ratio 10.1522
+probe 6:1:1:4 3 frames 1670 score 0.746618 ratio 9.22041
+probe 6:1:1:4 4 frames 1674 score 0.791642 ratio 13.3447
+probe 6:1:1:4 5 frames 1677 score 0.709806 ratio 27.0814
+probe 6:1:1:4 6 frames 1680 score 0.605921 ratio 9.57204
+probe 6:1:1:4 7 frames 1683 score 0.824594 ratio 13.9564
+probe 6:1:1:4 8 frames 1686 score 0.812471 ratio 26.0425
+probe 6:1:1:4 9 frames 1688 score 0.8095 ratio 21.756
+probe 6:1:1:4 10 frames 1691 score 0.84232 ratio 28.926
+probe 6:1:1:4 11 frames 1693 score 0.827442 ratio 18.5793
+probe 6:1:1:4 12 frames 1696 score 0.671533 ratio 19.0369
+probe 6:1:1:4 13 frames 1698 score 0.826659 ratio 20.9918
+probe 6:1:1:4 14 frames 1700 score 0.70697 ratio 16.1047
+probe 6:1:1:4 15 frames 1702 score 0.681765 ratio 12.9842
+probe 6:1:1:4 16 frames 1704 score 0.530877 ratio 13.2662
+probe 6:1:1:4 17 frames 1706 score 0.726581 ratio 12.4975
+probe 6:1:1:4 18 frames 1708 score 0.652485 ratio 19.0368
+probe 6:1:1:4 19 frames 1709 score 0.689724 ratio 15.0815
+probe 6:1:1:4 20 frames 1711 score 0.459427 ratio 5.74311
+probe 6:1:1:4 21 frames 1712 score 0.421268 ratio 8.7456
+probe 6:1:1:4 22 frames 1714 score 0.469786 ratio 14.6494
+probe 6:1:1:4 23 frames 1715 score 0.766251 ratio 15.5316
+probe 6:1:1:4 24 frames 1717 score 0.666609 ratio 6.49556
+probe 6:1:1:4 25 frames 1718 score 0.643234 ratio 10.6565
+6:1:1:4 0 IN 48000 Hz  device 22 exclusive low latency | buffer 96/6144 frames  burst 96  xruns 0 | callback 96 frames  gap 2063 us | Endpoint estimate 2.2 ms (excludes TV) | OUT 48000 Hz  device 3 exclusive low latency | buffer 96/3072 frames  burst 96  xruns 0 | callback 96 frames  gap 2025 us | Endpoint estimate 7.3 ms (excludes TV) | #1 queue 3.5 ms  empty 0  full 0  skipped 0 frames  trim -74 ppm
+6:1:1:4 1 IN 48000 Hz  device 22 exclusive low latency | buffer 96/6144 frames  burst 96  xruns 0 | callback 96 frames  gap 1995 us | Endpoint estimate 3.1 ms (excludes TV) | OUT 48000 Hz  device 3 exclusive low latency | buffer 96/3072 frames  burst 96  xruns 0 | callback 96 frames  gap 1976 us | Endpoint estimate 7.6 ms (excludes TV) | #1 queue 3.5 ms  empty 0  full 0  skipped 0 frames  trim -73 ppm
+6:1:1:4 2 IN 48000 Hz  device 22 exclusive low latency | buffer 96/6144 frames  burst 96  xruns 0 | callback 96 frames  gap 1991 us | Endpoint estimate 3.5 ms (excludes TV) | OUT 48000 Hz  device 3 exclusive low latency | buffer 96/3072 frames  burst 96  xruns 0 | callback 96 frames  gap 2012 us | Endpoint estimate 8.2 ms (excludes TV) | #1 queue 1.5 ms  empty 0  full 0  skipped 0 frames  trim -73 ppm
+6:1:1:4 3 IN 48000 Hz  device 22 exclusive low latency | buffer 96/6144 frames  burst 96  xruns 0 | callback 96 frames  gap 2002 us | Endpoint estimate 2.6 ms (excludes TV) | OUT 48000 Hz  device 3 exclusive low latency | buffer 96/3072 frames  burst 96  xruns 0 | callback 96 frames  gap 2001 us | Endpoint estimate 6.7 ms (excludes TV) | #1 queue 3.52083 ms  empty 0  full 0  skipped 0 frames  trim -71 ppm
+6:1:1:4 4 IN 48000 Hz  device 22 exclusive low latency | buffer 96/6144 frames  burst 96  xruns 0 | callback 96 frames  gap 2004 us | Endpoint estimate 3.6 ms (excludes TV) | OUT 48000 Hz  device 3 exclusive low latency | buffer 96/3072 frames  burst 96  xruns 0 | callback 96 frames  gap 2005 us | Endpoint estimate 7.2 ms (excludes TV) | #1 queue 3.52083 ms  empty 0  full 0  skipped 0 frames  trim -70 ppm
+probe 1:1:1:4 0 frames 212 score 0.0561839 ratio 1.04055
+probe 1:1:1:4 1 frames 1668 score 0.533521 ratio 21.4547
+probe 1:1:1:4 2 frames 1672 score 0.539649 ratio 16.2594
+probe 1:1:1:4 3 frames 1675 score 0.852563 ratio 30.9821
+probe 1:1:1:4 4 frames 1679 score 0.813 ratio 29.8477
+probe 1:1:1:4 5 frames 1682 score 0.853213 ratio 37.4428
+probe 1:1:1:4 6 frames 1685 score 0.323832 ratio 3.92141
+probe 1:1:1:4 7 frames 1688 score 0.506618 ratio 9.45041
+probe 1:1:1:4 8 frames 1691 score 0.400864 ratio 12.4637
+probe 1:1:1:4 9 frames 1694 score 0.677989 ratio 26.445
+probe 1:1:1:4 10 frames 1696 score 0.747164 ratio 17.5528
+probe 1:1:1:4 11 frames 1699 score 0.722383 ratio 25.7982
+probe 1:1:1:4 12 frames 1701 score 0.809782 ratio 25.4263
+probe 1:1:1:4 13 frames 1703 score 0.715813 ratio 22.8379
+probe 1:1:1:4 14 frames 1706 score 0.604888 ratio 15.929
+probe 1:1:1:4 15 frames 1708 score 0.761032 ratio 21.3565
+probe 1:1:1:4 16 frames 1710 score 0.748815 ratio 24.0694
+probe 1:1:1:4 17 frames 1711 score 0.631076 ratio 19.4592
+probe 1:1:1:4 18 frames 1713 score 0.728699 ratio 16.9553
+probe 1:1:1:4 19 frames 1715 score 0.537668 ratio 5.27635
+probe 1:1:1:4 20 frames 1716 score 0.607173 ratio 12.9887
+probe 1:1:1:4 21 frames 1718 score 0.789524 ratio 18.8929
+probe 1:1:1:4 22 frames 1719 score 0.740157 ratio 23.1219
+probe 1:1:1:4 23 frames 1721 score 0.590818 ratio 9.23994
+probe 1:1:1:4 24 frames 1722 score 0.69647 ratio 13.7492
+probe 1:1:1:4 25 frames 1723 score 0.62759 ratio 8.32497
+1:1:1:4 0 IN 48000 Hz  device 22 exclusive low latency | buffer 96/6144 frames  burst 96  xruns 0 | callback 96 frames  gap 2002 us | Endpoint estimate 3 ms (excludes TV) | OUT 48000 Hz  device 3 exclusive low latency | buffer 96/3072 frames  burst 96  xruns 0 | callback 96 frames  gap 2055 us | Endpoint estimate 7.9 ms (excludes TV) | #1 queue 3.47917 ms  empty 0  full 0  skipped 0 frames  trim -76 ppm
+1:1:1:4 1 IN 48000 Hz  device 22 exclusive low latency | buffer 96/6144 frames  burst 96  xruns 0 | callback 96 frames  gap 1999 us | Endpoint estimate 3.3 ms (excludes TV) | OUT 48000 Hz  device 3 exclusive low latency | buffer 96/3072 frames  burst 96  xruns 0 | callback 96 frames  gap 2002 us | Endpoint estimate 6 ms (excludes TV) | #1 queue 3.5 ms  empty 0  full 0  skipped 0 frames  trim -74 ppm
+1:1:1:4 2 IN 48000 Hz  device 22 exclusive low latency | buffer 96/6144 frames  burst 96  xruns 0 | callback 96 frames  gap 2002 us | Endpoint estimate 3.2 ms (excludes TV) | OUT 48000 Hz  device 3 exclusive low latency | buffer 96/3072 frames  burst 96  xruns 0 | callback 96 frames  gap 2080 us | Endpoint estimate 7.3 ms (excludes TV) | #1 queue 3.5 ms  empty 0  full 0  skipped 0 frames  trim -73 ppm
+1:1:1:4 3 IN 48000 Hz  device 22 exclusive low latency | buffer 96/6144 frames  burst 96  xruns 0 | callback 96 frames  gap 2001 us | Endpoint estimate 1.8 ms (excludes TV) | OUT 48000 Hz  device 3 exclusive low latency | buffer 96/3072 frames  burst 96  xruns 0 | callback 96 frames  gap 2078 us | Endpoint estimate 7.3 ms (excludes TV) | #1 queue 3.52083 ms  empty 0  full 0  skipped 0 frames  trim -72 ppm
+1:1:1:4 4 IN 48000 Hz  device 22 exclusive low latency | buffer 96/6144 frames  burst 96  xruns 0 | callback 96 frames  gap 1996 us | Endpoint estimate 2.8 ms (excludes TV) | OUT 48000 Hz  device 3 exclusive low latency | buffer 96/3072 frames  burst 96  xruns 0 | callback 96 frames  gap 2000 us | Endpoint estimate 7.6 ms (excludes TV) | #1 queue 3.52083 ms  empty 0  full 0  skipped 0 frames  trim -71 ppm

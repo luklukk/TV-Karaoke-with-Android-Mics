@@ -16,3 +16,20 @@ The target interval starts at the phone mic and ends at the playback transducer.
 * Start RoomMic on onn shared output, confirm sound through HDMI to S90D, press Home and launch KaraFun **on the onn**. Verify both signals during playback, pause, seek, track change and return to RoomMic. Repeat with reversed launch order. Note ducking, silence, service termination, TV processing and audio sync settings. Test stereo PCM and reduced TV processing where available.
 * Compare TV speakers against optical PCM → DAC → Fosi RCA, then onn USB DAC → Fosi RCA with HDMI video. Check whether both apps follow USB and whether HDMI retains video. Do not assume TV-native KaraFun mixes with an external HDMI source. As a separate-path control use a phone receiver wired to Fosi and KaraFun on TV speakers. Disconnect Bluetooth from the amplifiers.
 * Investigate any result over 50 ms by changing one stage, repeating the same recording procedure. Below 30 ms may be usable. Below 20 ms is the target and below 10 ms exceptional. Reject settings that glitch or obscure quiet vocals.
+
+## S25 built-in acoustic loopback
+
+For a phone-only screening test, install the debug and test APKs from the same build. Grant the mic through the app and stop any running session. Disconnect external audio. Keep the phone away from your ears and media volume low. This opt-in test emits short chirps, with live monitoring muted and no network. Use the serial of the test phone.
+
+```sh
+adb -s SERIAL shell am instrument -w -e class dev.roommic.LocalBench -e localBench yes -e samples 5 -e plan 10:1:1:4 -e probes 25 dev.roommic.test/androidx.test.runner.AndroidJUnitRunner
+adb -s SERIAL logcat -d -v raw -s RoomMicBench:I > bench.log
+python3 tools/probe_report.py bench.log
+adb -s SERIAL uninstall dev.roommic.test
+```
+
+Plan entries are comma separated. Each specifies preset (1 mic, 6 voice recognition, 9 unprocessed, 10 voice performance), exclusive request (0 or 1), burst count and queue target in ms. Omit probes for silent stream statistics. Logcat may truncate long runs. Check the trial count.
+
+The debug callback emits a 25 ms tapered sweep from 800 to 6000 Hz instead of passing the live mic through. It samples the monitor mix before master mute for 150 ms on the same output frame clock. Correlation runs outside callbacks. Trial zero is silent. Reject a control with score ≥0.25. Accept a positive interior peak with normalized absolute score ≥0.25 and magnitude at least twice the strongest competitor outside ±2 ms. These are screening thresholds. Inspect rejected counts alongside timing. Only timing, correlation and stream diagnostics go to the logs.
+
+This measures one output path, speaker-to-mic coupling and one capture/queue path in a closed loop. It may include chassis conduction and air travel. A separately recorded external source and output as described above remains the reference for vocal latency. Do not add this loop result to network or TV measurements.
