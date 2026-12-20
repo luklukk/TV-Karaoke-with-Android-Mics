@@ -1,0 +1,341 @@
+#!/usr/bin/env python3
+"""Run the RoomMic receiver and serve a shared HTTPS mixer on a private LAN."""
+
+import argparse
+import hashlib
+from http.server import ThreadingHTTPServer
+from ipaddress import IPv4Address, IPv4Network
+import json
+import os
+from pathlib import Path
+import secrets
+import socket
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+from web import Panel, ENGINE
+
+PRIVATE = tuple(
+    IPv4Network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+)
+
+
+def private(ip):
+    return any(IPv4Address(ip) in network for network in PRIVATE)
+
+
+def address():
+    # No external probe or DNS lookup. Prefer the default route on multi-NIC hosts.
+    routes = json.loads(
+        subprocess.check_output(["ip", "-j", "-4", "route", "show", "default"])
+    )
+    preferred = [r.get("dev") for r in sorted(routes, key=lambda r: r.get("metric", 0))]
+    devices = json.loads(
+        subprocess.check_output(["ip", "-j", "-4", "addr", "show", "up"])
+    )
+    for name in preferred + [d["ifname"] for d in devices]:
+        for dev in devices:
+            if dev["ifname"] == name:
+                for info in dev["addr_info"]:
+                    if private(info["local"]):
+                        return info["local"]
+    raise ValueError("No private IPv4 address found")
+
+
+def tls_context(host, cert=None, key=None):
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    with tempfile.TemporaryDirectory() as folder:
+        if not cert:
+            cert, key = Path(folder) / "server.pem", Path(folder) / "server.key"
+            subprocess.run(
+                [
+                    "openssl",
+                    "req",
+                    "-x509",
+                    "-newkey",
+                    "ec",
+                    "-pkeyopt",
+                    "ec_paramgen_curve:prime256v1",
+                    "-noenc",
+                    "-days",
+                    "30",
+                    "-subj",
+                    "/CN=RoomMic LAN",
+                    "-addext",
+                    f"subjectAltName=IP:{host}",
+                    "-addext",
+                    "basicConstraints=critical,CA:FALSE",
+                    "-addext",
+                    "extendedKeyUsage=serverAuth",
+                    "-keyout",
+                    key,
+                    "-out",
+                    cert,
+                ],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+            )
+        context.load_cert_chain(cert, key)
+        leaf = (
+            Path(cert).read_text().split("-----END CERTIFICATE-----")[0]
+            + "-----END CERTIFICATE-----"
+        )
+        fingerprint = hashlib.sha256(ssl.PEM_cert_to_DER_cert(leaf)).hexdigest().upper()
+    return context, fingerprint
+
+
+class Room:
+    """Drain the native pipe independently of remote clients. Only keep the latest meter frame."""
+
+    def __init__(self, command):
+        self.process = subprocess.Popen(
+            command, stdin=subprocess.PIPE, stdout=subprocess.PIPE
+        )
+        os.set_blocking(self.process.stdin.fileno(), False)
+        self.changed = threading.Condition()
+        self.clients = set()
+        self.info = self.latest = None
+        self.ended = False
+        self.thread = threading.Thread(target=self.read, daemon=True)
+        self.thread.start()
+
+    def write(self, line):
+        with self.changed:
+            if self.ended or self.process.poll() is not None:
+                return False
+            try:
+                data = (line + "\n").encode()
+                return os.write(self.process.stdin.fileno(), data) == len(data)
+            except OSError:
+                self.process.terminate()
+                return False
+
+    def read(self):
+        beat = 0
+        try:
+            with self.process.stdout as stream:
+                for line in stream:
+                    with self.changed:
+                        if self.info is None:
+                            self.info = line
+                        else:
+                            self.latest = line
+                        self.changed.notify_all()
+                    if time.monotonic() >= beat:
+                        if not self.write("heartbeat"):
+                            break
+                        beat = time.monotonic() + 1
+        finally:
+            with self.changed:
+                self.process.stdin.close()
+                try:
+                    self.process.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    self.process.kill()
+                    self.process.wait()
+                self.ended = True
+                self.changed.notify_all()
+
+    def detach(self, session):
+        with self.changed:
+            self.clients.discard(session)
+            if not self.clients:
+                self.write("m")
+
+    def close(self):
+        self.write("q")
+        self.thread.join(timeout=2)
+        if self.thread.is_alive():
+            self.process.kill()
+            self.thread.join(timeout=2)
+
+
+class RemotePanel(Panel):
+    def stream(self):
+        server = self.server
+        session = secrets.token_hex(16)
+        try:
+            room = server.start_room()
+        except OSError:
+            return self.send_error(503)
+        with room.changed:
+            if (
+                not room.changed.wait_for(lambda: room.info or room.ended, timeout=5)
+                or not room.info
+            ):
+                return self.send_error(503)
+            room.clients.add(session)
+        try:
+            self.headers_for("application/x-ndjson")
+            self.wfile.write(
+                json.dumps({"session": session}).encode() + b"\n" + room.info
+            )
+            last = None
+            while True:
+                with room.changed:
+                    if not room.changed.wait_for(
+                        lambda: room.latest is not last or room.ended, timeout=5
+                    ):
+                        break
+                    if room.ended:
+                        break
+                    last = room.latest
+                self.wfile.write(last)
+        except OSError:
+            pass
+        finally:
+            room.detach(session)
+
+
+class LanMixer(ThreadingHTTPServer):
+    request_queue_size = 32
+
+    def __init__(self, host, port, command, context):
+        self.context = context
+        self.command = command
+        self.key = secrets.token_urlsafe(24)
+        self.lock = threading.Lock()
+        self.room = None
+        self.stopping = False
+        self.slots = threading.BoundedSemaphore(32)
+        super().__init__((host, port), RemotePanel)
+        self.authority = (
+            host if self.server_port == 443 else f"{host}:{self.server_port}"
+        )
+        self.origin = "https://" + self.authority
+
+    def verify_request(self, request, client_address):
+        return private(client_address[0]) or client_address[0] == "127.0.0.1"
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            return self.shutdown_request(request)
+        super().process_request(request, client_address)
+
+    def process_request_thread(self, request, client_address):
+        try:
+            request.settimeout(3)
+            if hasattr(socket, "TCP_USER_TIMEOUT"):
+                request.setsockopt(socket.IPPROTO_TCP, socket.TCP_USER_TIMEOUT, 5000)
+            with self.context.wrap_socket(request, server_side=True) as secure:
+                self.finish_request(secure, client_address)
+        except OSError:
+            pass
+        finally:
+            request.close()
+            self.slots.release()
+
+    def start_room(self):
+        with self.lock:
+            if self.stopping:
+                raise OSError("Shutting down")
+            if self.room is None or self.room.ended:
+                self.room = Room(self.command)
+            return self.room
+
+    def send(self, session, command):
+        with self.lock:
+            room = self.room
+            if not room:
+                return False
+            with room.changed:
+                return session in room.clients and room.write(command)
+
+    def stop(self):
+        with self.lock:
+            self.stopping = True
+            if self.room:
+                self.room.close()
+
+
+def console(server):
+    for line in sys.stdin:
+        if line.strip() == "m":
+            with server.lock:
+                if server.room:
+                    server.room.write("m")
+        if line.strip() == "q":
+            server.shutdown()
+            return
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--bind", help="NUC private IPv4 address for the mixer and audio (default auto)"
+    )
+    parser.add_argument("--port", type=int, default=41749)
+    parser.add_argument(
+        "--cert", help="Existing PEM certificate with the NUC IP in its SAN"
+    )
+    parser.add_argument("--key-file", help="PEM private key for --cert")
+    parser.add_argument("--quantum", type=int, default=128)
+    parser.add_argument("--target", type=int, default=12)
+    parser.add_argument("--master", type=int, default=25)
+    parser.add_argument("--sink")
+    parser.add_argument("--no-mdns", action="store_true")
+    args = parser.parse_args()
+    if not ENGINE.is_file():
+        parser.error("Build the receiver with linux/build.sh first.")
+    if bool(args.cert) != bool(args.key_file):
+        parser.error("Use --cert and --key-file together.")
+    try:
+        host = args.bind or address()
+        if not private(host):
+            parser.error("Select a private LAN IPv4 address with --bind.")
+        if not 0 <= args.port <= 65535:
+            parser.error("Invalid port")
+        context, fingerprint = tls_context(host, args.cert, args.key_file)
+        command = [
+            str(ENGINE),
+            "--panel",
+            "--bind",
+            host,
+            "--quantum",
+            str(args.quantum),
+            "--target",
+            str(args.target),
+            "--master",
+            str(args.master),
+        ]
+        if args.no_mdns:
+            command.append("--no-mdns")
+        if args.sink:
+            command.extend(["--sink", args.sink])
+        with LanMixer(host, args.port, command, context) as server:
+            try:
+                room = server.start_room()
+                with room.changed:
+                    if (
+                        not room.changed.wait_for(lambda: room.info or room.ended, 6)
+                        or not room.info
+                    ):
+                        parser.error(
+                            "Receiver did not start. Check PipeWire and quit any other receiver."
+                        )
+                print("RoomMic LAN • starts muted • m + Enter mutes, q + Enter stops")
+                print("Certificate SHA-256", fingerprint)
+                print(
+                    "Private mixer link", server.origin + "/#" + server.key, flush=True
+                )
+                if sys.stdin.isatty():
+                    threading.Thread(
+                        target=console, args=(server,), daemon=True
+                    ).start()
+                server.serve_forever()
+            except KeyboardInterrupt:
+                pass
+            finally:
+                server.stop()
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        parser.error(f"{exc}. Check --bind, --port, OpenSSL and iproute2.")
+
+
+if __name__ == "__main__":
+    main()

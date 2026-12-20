@@ -27,7 +27,8 @@ COMMAND = re.compile(
 class Mixer(ThreadingHTTPServer):
     def __init__(self, port, command):
         super().__init__(("127.0.0.1", port), Panel)
-        self.origin = f"http://127.0.0.1:{self.server_port}"
+        self.authority = f"127.0.0.1:{self.server_port}"
+        self.origin = "http://" + self.authority
         self.key = secrets.token_urlsafe(32)
         self.command = command
         self.lock = threading.Lock()
@@ -90,7 +91,7 @@ class Panel(BaseHTTPRequestHandler):
             "/roommic.svg": ("roommic.svg", "image/svg+xml"),
         }
         if (
-            "http://" + self.headers.get("Host", "") != self.server.origin
+            self.headers.get("Host") != self.server.authority
             or self.path not in files
         ):
             return self.send_error(404)
@@ -101,7 +102,7 @@ class Panel(BaseHTTPRequestHandler):
     def do_POST(self):
         s = self.server
         if (
-            "http://" + self.headers.get("Host", "") != s.origin
+            self.headers.get("Host") != s.authority
             or self.headers.get("Origin") != s.origin
             or not hmac.compare_digest(
                 self.headers.get("X-RoomMic", "").encode(), s.key.encode()

@@ -1,0 +1,52 @@
+name: Linux LAN mixer
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'linux/lan.py'
+      - 'linux/web.py'
+      - 'linux/roommic-lan'
+      - 'linux/package-lan.sh'
+      - 'linux/ui/**'
+      - 'linux/*.cpp'
+      - 'linux/*.h'
+      - 'tools/lan*.py'
+      - '.github/workflows/lan.yml'
+permissions:
+  contents: read
+jobs:
+  cli:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build portable and Debian packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpipewire-0.3-dev libssl-dev pipewire pipewire-bin
+          linux/package-lan.sh
+          tar -C build -xzf build/roommic-lan-*-amd64.tar.gz
+          dpkg-deb -x build/roommic-lan_*.deb build/deb
+          diff -r build/roommic-lan build/deb/usr/lib/roommic-lan
+          build/deb/usr/bin/roommic-lan --help
+      - name: Verify local panel and concurrent HTTPS clients
+        run: |
+          g++ -std=c++20 -O2 tools/panel_fixture.cpp -lcrypto -o .tools/panel-fixture
+          python3 tools/web_test.py
+          python3 tools/lan_test.py
+      - name: Exercise the packaged CLI with private addresses in an isolated network namespace
+        run: |
+          sudo unshare --net bash -ec '
+            ip link set lo up
+            ip addr add 192.168.88.1/24 dev lo
+            ip addr add 192.168.88.2/24 dev lo
+            exec runuser -u "$SUDO_USER" -- timeout 30 python3 tools/lan_package_test.py
+          '
+      - uses: actions/upload-artifact@v6
+        with:
+          name: roommic-lan
+          path: |
+            build/roommic-lan_*.deb
+            build/roommic-lan-*.tar.gz
