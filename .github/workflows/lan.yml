@@ -59,6 +59,8 @@ jobs:
           mkdir -p ~/.config/roommic-lan
           echo 'ROOMMIC_OPTIONS="--bind 192.168.88.221 --no-mdns"' > ~/.config/roommic-lan/environment
           systemctl --user daemon-reload
+          systemctl --user start pipewire.service wireplumber.service
+          pw-cli create-node adapter '{ factory.name=support.null-audio-sink node.name=roommic-test media.class=Audio/Sink object.linger=true audio.position=[ FL FR ] }'
           systemd-analyze --user verify roommic-lan.service roommic-update.timer roommic-update.service
           trap 'journalctl --user -u roommic-lan.service -n 25 --no-pager' ERR
           /usr/bin/python3 tools/lan_service_test.py

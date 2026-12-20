@@ -35,21 +35,15 @@ def identity():
 def certificate(host):
     cert, key = STATE / "server.pem", STATE / "server.key"
     if cert.exists() and key.exists():
-        result = subprocess.run(
-            [
-                "openssl",
-                "x509",
-                "-in",
-                cert,
-                "-noout",
-                "-checkend",
-                "604800",
-                "-checkip",
-                host,
-            ],
-            capture_output=True,
-        )
-        if result.returncode == 0 and b"does match certificate" in result.stdout:
+        # OpenSSL exits after -checkend, so check the IP separately.
+        check = ["openssl", "x509", "-in", cert, "-noout"]
+        expiry = subprocess.run(check + ["-checkend", "604800"], capture_output=True)
+        ip = subprocess.run(check + ["-checkip", host], capture_output=True)
+        if (
+            expiry.returncode == 0
+            and ip.returncode == 0
+            and b"does match certificate" in ip.stdout
+        ):
             return cert, key
     from lan import generate_certificate
 
@@ -73,7 +67,8 @@ def gate(exclusive=False):
 class Monitor:
     def __init__(self, server, fingerprint):
         self.server = server
-        self.last_seen = 0
+        self.last_seen = float("-inf")
+        self.last_healthy = time.monotonic()
         self.idle = None
         self.next_check = 0
         server.key = identity()
@@ -97,8 +92,14 @@ class Monitor:
         now = time.monotonic()
         if room.ended and room.process.returncode != 0:
             raise OSError("Native receiver exited unexpectedly")
+        if room.ended:
+            self.last_healthy = now
         if not room.ended and room.latest:
             data = json.loads(room.latest)
+            if data["state"] not in ("error", "unconnected"):
+                self.last_healthy = now
+            elif now - self.last_healthy > 20:
+                raise OSError("PipeWire output unavailable. Retrying the receiver.")
             if (
                 room.clients
                 or data["live"]
