@@ -43,7 +43,9 @@ class Link(private val cfg:Config, private val capture:(ShortArray)->Int=Audio::
 
     override fun run(){
         try {
-            Process.setThreadPriority(Process.THREAD_PRIORITY_MORE_FAVORABLE)
+            // Hint voice priority when the LAN honors DSCP. Delivery remains best effort.
+            runCatching { socket.trafficClass=46 shl 2 }
+            runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY) }
             if(cfg.mode==1) sendAudio() else receiveAudio()
         }catch(e:Exception){
             if(!done)failure="Link stopped · "+(e.message?:e.javaClass.simpleName)
@@ -72,7 +74,7 @@ class Link(private val cfg:Config, private val capture:(ShortArray)->Int=Audio::
         var lastAck=0L
         while(!done){
             ack.clear()
-            if(transport.receive(ack)==peer && ack.position()==16 && sent!=0L && (0..15).all{ack.get(it)==receipt[it]}){
+            if(sent!=0L && transport.receive(ack)==peer && ack.position()==16 && (0..15).all{ack.get(it)==receipt[it]}){
                 lastAck=System.nanoTime()
                 status="Receipt RTT "+ms(lastAck-sent)+" ms · send gap "+ms(gap)+" ms"
                 sent=0
@@ -107,6 +109,9 @@ class Link(private val cfg:Config, private val capture:(ShortArray)->Int=Audio::
         var last=0L
         var jitter=0.0
         val silence=ShortArray(frames)
+        // Decode into the same storage on every packet. Queue.push copies synchronously.
+        val decoded=ShortArray(frames)
+        val reorder=ShortArray(frames)
         var held:ShortArray?=null
         var heldAt=0L
         fun flush(index:Int){
@@ -125,7 +130,8 @@ class Link(private val cfg:Config, private val capture:(ShortArray)->Int=Audio::
             received++
             if(held!=null && seq>expected)flush(index)
             if(seq==expected+1){
-                held=samples
+                samples.copyInto(reorder)
+                held=reorder
                 heldAt=now
                 return true
             }
@@ -144,6 +150,7 @@ class Link(private val cfg:Config, private val capture:(ShortArray)->Int=Audio::
         socket.soTimeout=3
         var report=0L
         val plain=ByteArray(960)
+        val pcm=ByteBuffer.wrap(plain).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
         while(!done){
             val now=System.nanoTime()
             channels.forEachIndexed{i,c->
@@ -179,8 +186,9 @@ class Link(private val cfg:Config, private val capture:(ShortArray)->Int=Audio::
             }
             val c=channels[index]!!
             if(c.frames!=frames || c.source!=packet.socketAddress)continue
-            val samples=ShortArray(frames)
-            ByteBuffer.wrap(plain).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples)
+            val samples=c.decoded
+            pcm.position(0)
+            pcm.get(samples)
             if(c.accept(index,seq,samples,arrival) && seq%100==0)
                 socket.send(DatagramPacket(bytes,packet.length-16,16,packet.socketAddress))
         }

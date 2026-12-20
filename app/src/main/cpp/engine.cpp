@@ -37,6 +37,14 @@ struct Engine {
     static aaudio_data_callback_result_t capture(AAudioStream*,void* p,void* audio,int32_t n){
         auto& e=*static_cast<Engine*>(p);
         e.inTime.tick(n);
+#ifndef NDEBUG
+        if(e.mode==4){
+            auto* samples=static_cast<int16_t*>(audio);
+            e.probe.inject(samples,n);
+            e.queue[0].push(samples,n,1);
+            return AAUDIO_CALLBACK_RESULT_CONTINUE;
+        }
+#endif
         float scale=e.inputGain.load();
         if(e.mode==1 && !e.master.load()) scale=0;
         e.queue[0].push(static_cast<int16_t*>(audio),n,scale);
@@ -47,7 +55,7 @@ struct Engine {
         e.outTime.tick(n);
         float* out=static_cast<float*>(audio);
         std::fill_n(out,n,0.f);
-        for(int c=0;c<(e.mode==2?2:1);c++) e.queue[c].mix(out,n,e.target.load());
+        for(int c=0;c<(e.mode==2?2:1);c++) e.queue[c].mix(out,n,e.target.load(),e.mode==2);
         float goal=e.master.load();
 #ifndef NDEBUG
         if(e.mode==0 && goal==0 && e.probe.process(out,n)){
@@ -73,7 +81,7 @@ struct Engine {
         AAudioStreamBuilder_setPerformanceMode(b,AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
         AAudioStreamBuilder_setSharingMode(b,exclusive?AAUDIO_SHARING_MODE_EXCLUSIVE:AAUDIO_SHARING_MODE_SHARED);
         if(mic) AAudioStreamBuilder_setInputPreset(b,preset);
-        else AAudioStreamBuilder_setUsage(b,AAUDIO_USAGE_MEDIA);
+        else AAudioStreamBuilder_setUsage(b,mode==2 ? AAUDIO_USAGE_GAME : AAUDIO_USAGE_MEDIA);
         AAudioStreamBuilder_setDataCallback(b,mic?capture:render,this);
         AAudioStreamBuilder_setErrorCallback(b,failed,this);
         auto& stream=mic?input:output;
@@ -102,7 +110,7 @@ API jint FN(start)(JNIEnv*,jobject,jint mode,jint mic,jint sink,jint preset,jint
     e->target=target;
     int rc=0;
     if(mode==0 || mode==2) rc=e->open(false,sink,preset,exclusive && mode==0,bursts);
-    if(rc>=0 && (mode==0 || mode==1)) rc=e->open(true,mic,preset,exclusive,bursts);
+    if(rc>=0 && (mode==0 || mode==1 || mode==4)) rc=e->open(true,mic,preset,exclusive,bursts);
     return rc;
 }
 API void FN(stop)(JNIEnv*,jobject){delete engine;engine=nullptr;}
@@ -155,13 +163,13 @@ API jstring FN(stats)(JNIEnv* env,jobject,jintArray meters){
                 else s<<"Endpoint estimate unavailable\n";
             }else s<<"No endpoint timestamp\n";
         }
-        for(int i=0;i<(engine->mode>=2?2:1);i++){
+        for(int i=0;i<((engine->mode==2 || engine->mode==3)?2:1);i++){
             auto& q=engine->queue[i];
             jint peak=q.peak.exchange(0);
             env->SetIntArrayRegion(meters,i,1,&peak);
             s<<"#"<<i+1<<" queue "<<q.depth()/48.f<<" ms  empty "<<q.starve.load()
              <<"  full "<<q.overflow.load()<<"  skipped "<<q.skipped.load()<<" frames";
-            if(engine->mode!=1)s<<"  trim "<<q.correction.load()<<" ppm";
+            if(engine->mode!=1 && engine->mode!=4)s<<"  trim "<<q.correction.load()<<" ppm";
             s<<"\n";
         }
     }
@@ -178,7 +186,7 @@ API void FN(resize)(JNIEnv*,jobject,jint bursts){
 
 #ifndef NDEBUG
 API jboolean Java_dev_roommic_LocalBench_arm(JNIEnv*,jobject,jboolean silent){
-    if(!engine || engine->mode!=0 || engine->master.load()!=0 || engine->probe.cursor.load()!=-1)return false;
+    if(!engine || (engine->mode!=0 && engine->mode!=4) || engine->master.load()!=0 || engine->probe.cursor.load()!=-1)return false;
     engine->probe.silent=silent;
     engine->probe.cursor.store(0);
     return true;

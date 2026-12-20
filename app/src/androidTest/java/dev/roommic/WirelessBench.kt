@@ -16,7 +16,9 @@ class WirelessBench {
         Assume.assumeTrue(role in listOf("receiver","synthetic","muted"))
         val host=args.getString("host")!!
         privateAddress(host)
+        val probe=role=="muted" && args.getString("chirps")=="yes"
         val live=args.getString("audible")=="once"
+        require(!probe || !live)
         val duration=args.getString("seconds","15").toInt()
         val key=if(live && role=="receiver"){
             // Only ciphertext crosses the legacy TV ADB link.
@@ -36,7 +38,7 @@ class WirelessBench {
         val frames=args.getString("frames","120").toInt()
         require(frames in listOf(48,96,120,240,480))
         val depth=args.getString("depth","8").toInt()
-        val cfg=Config(mode,0,10,args.getString("bursts","2").toInt(),depth*48,frames,mode==1,host,key)
+        val cfg=Config(mode,0,10,args.getString("bursts","2").toInt(),depth*48,frames,mode==1,host,key,probe)
         val activity=inst.startActivitySync(Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         var source:Link?=null
         val tag="RoomMicWiFi"
@@ -62,6 +64,8 @@ class WirelessBench {
             val am=ctx.getSystemService(AudioManager::class.java)
             Log.i(tag,"sinks "+am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).joinToString{"${it.id}=${it.type}"})
             val deadline=android.os.SystemClock.elapsedRealtime()+duration*1000L
+            val analyzer=if(probe)LocalBench() else null
+            var trial=-1
             var activated=false
             for(i in 0 until duration*4){
                 if(android.os.SystemClock.elapsedRealtime()>=deadline)break
@@ -85,6 +89,13 @@ class WirelessBench {
                     }
                     val link=checkNotNull(source?:session?.link)
                     check(link.failure==null){link.failure.orEmpty()}
+                    if(analyzer!=null && i%3==0){
+                        if(trial>=0)Log.i(tag,"chirp $trial "+analyzer.result())
+                        if(i+3<duration*4){
+                            trial++
+                            check(analyzer.arm(trial==0))
+                        }
+                    }
                     val meters=IntArray(2)
                     val stats=if(session==null)"" else Audio.stats(meters).trim().replace("\n"," | ")
                     Log.i(tag,"$i "+link.status.replace("\n"," ")+" peak "+meters[0]+" "+stats)

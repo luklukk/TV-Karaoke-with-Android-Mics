@@ -22,7 +22,7 @@ object Audio {
 
 data class Config(val mode:Int, val sink:Int, val preset:Int, val bursts:Int,
                   val target:Int, val packet:Int, val exclusive:Boolean,
-                  val host:String, val key:String)
+                  val host:String, val key:String, val probeOnly:Boolean=false)
 
 class Session : Service() {
     companion object {
@@ -97,7 +97,7 @@ class Session : Service() {
                 .firstOrNull{it.type==AudioDeviceInfo.TYPE_BUILTIN_MIC}?.id ?: error("Built-in mic unavailable")
             bursts=config.bursts
             depth=config.target
-            val code=Audio.start(config.mode,mic,config.sink,config.preset,config.bursts,depth,config.exclusive)
+            val code=Audio.start(if(config.mode==1 && config.probeOnly)4 else config.mode,mic,config.sink,config.preset,config.bursts,depth,config.exclusive)
             check(code>=0){"AAudio error $code · try shared or system output"}
             applyLevels()
             if(config.mode!=0){

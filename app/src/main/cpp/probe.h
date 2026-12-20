@@ -7,7 +7,7 @@
 // One output sample clock for both excitation and pre-mute return.
 // Only the debug instrumentation runner can arm this. Never persist samples.
 struct Probe {
-    static constexpr int length=1200, count=7200;
+    static constexpr int length=1200, count=24000;
     float chirp[length]{}, response[count]{};
     std::atomic<int> cursor{-1};
     bool silent=false;
@@ -27,6 +27,17 @@ struct Probe {
         }
         cursor.store(std::min(p,count));
         return true;
+    }
+    // In the wireless benchmark only generated samples reach the sender.
+    // The input sample clock indexes both the injected chirp and its acoustic return.
+    void inject(int16_t* audio,int n){
+        int p=cursor.load();
+        if(p<0 || p>=count){std::fill_n(audio,n,0);return;}
+        for(int i=0;i<n;i++,p++){
+            if(p<count)response[p]=audio[i]/32768.f;
+            audio[i]=(!silent && p<length)?int16_t(32767.f*chirp[p]):0;
+        }
+        cursor.store(std::min(p,count));
     }
     // Called off the audio threads, after callback ownership has ended.
     std::string result(){

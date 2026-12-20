@@ -31,5 +31,22 @@ int main(){
     assert(q.overflow>0);
     q.mix(mix,192,384);
     assert(q.skipped>0 && q.depth()<384);
+    Queue net;
+    float stereoBlock[384]{};
+    for(int i=0;i<6;i++)net.push(input,480,1);
+    net.mix(stereoBlock,384,768,true);
+    assert(net.depth()==384 && net.skipped==2112);
+    for(int i=0;i<500;i++){
+        net.push(input,384,1);
+        std::fill_n(stereoBlock,384,0);
+        net.mix(stereoBlock,384,768,true);
+    }
+    assert(net.starve==0 && net.skipped==2112);
+    net.push(input,480,1);
+    net.push(input,480,1);
+    std::fill_n(stereoBlock,384,0);
+    net.mix(stereoBlock,384,768,true);
+    assert(net.depth()==624 && net.skipped==2448);
+    for(float x:stereoBlock)assert(std::abs(x-.25f)<.0001f);
     puts("queue tests passed");
 }

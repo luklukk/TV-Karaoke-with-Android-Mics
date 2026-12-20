@@ -98,6 +98,8 @@ class MainActivity:Activity(){
     private fun draw(){
         discovery.close()
         shown=Session.active
+        if(tv && Build.VERSION.SDK_INT>=30)
+            window.setPreferMinimalPostProcessing(shown?.config?.mode==2)
         update={}
         panel=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL
@@ -136,13 +138,15 @@ class MainActivity:Activity(){
             }
         }
         val key=if(mode==1)field("Room key · 32 hex digits",secret)else null
-        val profile=select("Latency profile",listOf("Minimum","Balanced","Maximum stability","Custom"),1)
+        val profiles=listOf("Minimum","Balanced","Maximum stability","Custom")
+        val profile=if(mode==0)select("Latency profile",profiles,1)
+            else select("Latency profile",profiles+"S25 + onn · one burst",4)
         val start=button(if(mode==2)"Start receiver muted" else "Start mic capture · signal muted"){}
         label(if(mode==2)"Use a private LAN. Open KaraFun after starting." else
             "Capture continues with the screen off. Stop releases the mic. Use wired headphones for monitoring.")
-        val preset=if(mode!=2)select("Input preset",listOf("Voice recognition","Unprocessed","Mic","Voice performance"))else null
-        val exclusive=if(mode!=2)add(CheckBox(this).apply{text="Request exclusive audio"})else null
-        val packet=if(mode==1)select("Packet duration (ms)",listOf("1","2","2.5","5","10"),2)else null
+        val preset=if(mode!=2)select("Input preset",listOf("Voice recognition","Unprocessed","Mic","Voice performance"),if(mode==1)3 else 0)else null
+        val exclusive=if(mode!=2)add(CheckBox(this).apply{text="Request exclusive audio";isChecked=mode==1})else null
+        val packet=if(mode==1)select("Packet duration (ms)",listOf("1","2","2.5","5","10"),3)else null
         val bursts=slider("Custom · bursts",2,8,1){}
         val depth=if(mode!=1)slider("Custom · queue target (ms)",8,80,1){}else null
         start.setOnClickListener{
@@ -171,8 +175,8 @@ class MainActivity:Activity(){
                 val profileIndex=profile.selectedItemPosition
                 val device=devices.getOrNull((sink?.selectedItemPosition?:0)-1)?.id?:0
                 Session.pending=Config(mode,device,listOf(6,9,1,10)[preset?.selectedItemPosition?:0],
-                    listOf(1,2,4,bursts.progress)[profileIndex],
-                    48*listOf(1,if(mode==0)4 else 8,32,depth?.progress?:8)[profileIndex],
+                    listOf(1,2,4,bursts.progress,1)[profileIndex],
+                    48*listOf(1,if(mode==0)4 else 8,32,depth?.progress?:8,16)[profileIndex],
                     listOf(48,96,120,240,480)[packet?.selectedItemPosition?:2],
                     exclusive?.isChecked==true,host,if(mode==2)roomKey()else secret)
                 Session.message="Starting…"

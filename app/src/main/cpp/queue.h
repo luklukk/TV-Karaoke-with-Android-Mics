@@ -41,14 +41,23 @@ struct Queue {
         read.store(r+n);
         return n;
     }
-    void mix(float* dst,unsigned n,unsigned target){
+    void mix(float* dst,unsigned n,unsigned target,bool network=false){
         unsigned r=read.load(), have=write.load()-r;
         target=std::max(target,n);
-        if(have>target+std::max(n*3,960u)){
-            skipped+=have-target;
-            r+=have-target;
-            have=target;
-            gain=0;
+        // A delayed Wi-Fi burst can leave an entire stale queue after an
+        // underrun. While silent, restart at the newest target window.
+        // During playback keep one callback of margin for packet phasing.
+        unsigned overlap=0, oldRead=r;
+        const unsigned slack=network ? (playing ? std::max(n,480u) : 0u)
+                                     : std::max(n*3,960u);
+        if(have>target+slack){
+            const unsigned keep=target+(network && playing ? slack/2 : 0u);
+            skipped+=have-keep;
+            r+=have-keep;
+            have=keep;
+            if(network && playing)overlap=std::min(96u,n);
+            else gain=0;
+            average=0;
         }
         if(!playing && have>=target){
             playing=true;
@@ -67,6 +76,10 @@ struct Queue {
             if(playing){
                 float a=data[r&mask], b=have>1?data[(r+1)&mask]:a;
                 last=a+(b-a)*fraction;
+                if(i<overlap){
+                    float old=data[(oldRead+i)&mask];
+                    last=old+(last-old)*float(i+1)/overlap;
+                }
                 fraction+=step;
                 unsigned advance=unsigned(fraction);
                 fraction-=advance;

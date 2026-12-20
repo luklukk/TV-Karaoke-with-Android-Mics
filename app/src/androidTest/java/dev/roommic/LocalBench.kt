@@ -10,8 +10,8 @@ import org.junit.*
 
 /** Physical-device test. Never grants permission, unmutes, stores PCM or starts networking. */
 class LocalBench {
-    private external fun arm(silent:Boolean):Boolean
-    private external fun result():String
+    external fun arm(silent:Boolean):Boolean
+    external fun result():String
     private val inst=InstrumentationRegistry.getInstrumentation()
     private val context=inst.targetContext
     private val args=InstrumentationRegistry.getArguments()
