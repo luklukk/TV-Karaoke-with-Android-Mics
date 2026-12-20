@@ -76,7 +76,7 @@ class WirelessBench {
                         if(activated && session.muted)error("User muted")
                         if(!activated && (mode==2 || session.link?.status?.contains("RTT")==true)){
                             session.master=42
-                            session.gain=250
+                            session.gain=args.getString("inputPercent","150").toInt().coerceIn(1,250)
                             session.muted=false
                             session.applyLevels()
                             activated=true

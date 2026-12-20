@@ -42,7 +42,7 @@ static OSStatus render(void*, AudioUnitRenderActionFlags*, const AudioTimeStamp*
     float mono[4096]{};
     if(n>4096){memset(dst,0,n*8);return noErr;}
     q.mix(mono,n,target);
-    const float goal=live.load()?0.2f:0.f;
+    const float goal=live.load()?0.1f:0.f;
     for(unsigned i=0;i<n;i++){
         master+=std::clamp(goal-master,-0.004f,0.004f);
         auto v=mono[i]*master;
