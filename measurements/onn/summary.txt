@@ -1,0 +1,31 @@
+.tools/first ['begin receiver 120 8', 'sinks 395=9, 2=14'] 57 receiver snapshots with recent packets
+sampled receipt RTT ms median/p95/max 8.47 241.66 241.66
+HDMI estimate ms median/p95/max 48.7 53.2 54.0
+queue ms median/p95/max 11.0 25.6458 27.8958
+jitter ms median/p95/max 1.34 1.79 2.0
+60 #1  2.5 ms PCM 1.32 ms jitter · 1.30% gaps · 0 late #2 waiting peak 0 OUT 48000 Hz  device 395 shared low latency | buffer 768/6144 frames  burst 384  xruns 0 | callback 384 frames  gap 8006 us | Endpoint estimate 48.9 ms (excludes TV) | #1 queue 0 ms  empty 62  full 0  skipped 19173 frames  trim 0 ppm | #2 queue 0 ms  empty 0  full 0  skipped 0 frames  trim 0 ppm
+51 Receipt RTT 6.38 ms · send gap 2.48 ms peak 0 
+.tools/second ['begin receiver 240 24', 'sinks 395=9, 2=14'] 94 receiver snapshots with recent packets
+sampled receipt RTT ms median/p95/max 9.68 301.74 477.73
+input estimate ms median/p95/max 3.3 4.6 4.7
+HDMI estimate ms median/p95/max 41.25 45.5 47.4
+queue ms median/p95/max 29.11 41.7917 46.0
+jitter ms median/p95/max 1.9 9.27 12.95
+97 #1  5.0 ms PCM 1.55 ms jitter · 0.00% gaps · 0 late #2 waiting peak 0 OUT 48000 Hz  device 395 shared low latency | buffer 384/6144 frames  burst 384  xruns 0 | callback 384 frames  gap 7998 us | Endpoint estimate 44.9 ms (excludes TV) | #1 queue 0 ms  empty 29  full 0  skipped 79772 frames  trim 0 ppm | #2 queue 0 ms  empty 0  full 0  skipped 0 frames  trim 0 ppm
+83 Receipt RTT 7.46 ms · send gap 6.03 ms peak 0 IN 48000 Hz  device 22 exclusive low latency | buffer 96/6144 frames  burst 96  xruns 0 | callback 96 frames  gap 1737 us | Endpoint estimate 3.5 ms (excludes TV) | #1 queue 0 ms  empty 0  full 0  skipped 0 frames
+.tools/warm ['begin receiver 240 24', 'sinks 395=9, 2=14'] 102 receiver snapshots with recent packets
+sampled receipt RTT ms median/p95/max 13.35 72.27 133.62
+input estimate ms median/p95/max 3.2 4.4 5.1
+HDMI estimate ms median/p95/max 41.0 44.7 46.1
+queue ms median/p95/max 23.95 37.0 70.0
+jitter ms median/p95/max 2.56 6.79 10.98
+105 #1  5.0 ms PCM 5.70 ms jitter · 0.02% gaps · 0 late #2 waiting peak 0 OUT 48000 Hz  device 395 shared low latency | buffer 384/6144 frames  burst 384  xruns 0 | callback 384 frames  gap 7995 us | Endpoint estimate 39.8 ms (excludes TV) | #1 queue 0 ms  empty 89  full 0  skipped 118737 frames  trim 0 ppm | #2 queue 0 ms  empty 0  full 0  skipped 0 frames  trim 0 ppm
+91 Receipt RTT 31.04 ms · send gap 5.87 ms peak 0 IN 48000 Hz  device 22 exclusive low latency | buffer 96/6144 frames  burst 96  xruns 0 | callback 96 frames  gap 2007 us | Endpoint estimate 2.5 ms (excludes TV) | #1 queue 4 ms  empty 0  full 0  skipped 0 frames
+.tools/wifi ['begin receiver 240 24', 'sinks 395=9, 2=14'] 101 receiver snapshots with recent packets
+sampled receipt RTT ms median/p95/max 7.43 12.54 27.46
+input estimate ms median/p95/max 2.9 4.4 4.7
+HDMI estimate ms median/p95/max 40.8 45.4 46.2
+queue ms median/p95/max 27.77 40.7708 43.2917
+jitter ms median/p95/max 1.78 2.53 2.81
+106 #1  5.0 ms PCM 2.53 ms jitter · 0.00% gaps · 0 late #2 waiting peak 0 OUT 48000 Hz  device 395 shared low latency | buffer 384/6144 frames  burst 384  xruns 0 | callback 384 frames  gap 8019 us | Endpoint estimate 39.3 ms (excludes TV) | #1 queue 0 ms  empty 2  full 0  skipped 0 frames  trim 0 ppm | #2 queue 0 ms  empty 0  full 0  skipped 0 frames  trim 0 ppm
+91 Receipt RTT 6.55 ms · send gap 5.92 ms peak 0 IN 48000 Hz  device 22 exclusive low latency | buffer 96/6144 frames  burst 96  xruns 0 | callback 96 frames  gap 1992 us | Endpoint estimate 2.3 ms (excludes TV) | #1 queue 1 ms  empty 0  full 0  skipped 0 frames

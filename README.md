@@ -1,6 +1,6 @@
 # RoomMic · Android audio prototype
 
-One debug APK for Android 10+ phones and TV devices. Kotlin controls an AAudio C++20 engine. Local monitor, send and two-input receive modes work without a cloud account or internet access. The TV launcher defaults to receive. S25 Ultra built-in speaker acoustic loopback measured around 35 ms in short exclusive-mode tests. Network audio and KaraFun coexistence still need hardware verification. See [development log](DEVELOPMENT.md).
+One debug APK for Android 10+ phones and TV devices. Kotlin controls an AAudio C++20 engine. Local monitor, send and two-input receive modes work without a cloud account or internet access. The TV launcher defaults to receive. S25 Ultra built-in speaker acoustic loopback measured around 35 ms in short exclusive-mode tests. Encrypted S25 to onn packet delivery is verified. Background stalls and acoustic latency still need investigation. See [development log](DEVELOPMENT.md).
 
 ## Install and run
 

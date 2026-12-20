@@ -47,3 +47,18 @@ Initial silent sweep sampled each of six configurations 40 times after startup. 
 | Voice performance repeat | Exclusive | 1 / 4 | 23/25 | 34.85 | 35.19 | 34.06–35.21 | 0 |
 
 Added Voice performance to the app. For further testing start with Custom, exclusive, one burst and a 4 ms target. No change to shared defaults. The fastest short run had fewer than 20 accepted chirps and a queue starvation. Differences below 1 ms among presets need longer repeated trials and singing tests. No specific hardware stage can yet be assigned the difference between timestamps and acoustic results. Compare external wired output next. No live mic audio was played, stored on disk or transmitted. Removed instrumentation package and verified the main app had no active service.
+
+## 2026-12-20 · first S25 to onn Wi-Fi runs
+
+The authorized legacy ADB endpoint on TCP 5555 worked after the TV trust prompt. TLS pairing was not completed. Installed the same debug APK on the onn 4K Streaming Device (wayne), Android 14 API 34, build UKRB.260113.075.A1, Realtek RTD1325, 32-bit armeabi-v7a runtime, about 1.84 GiB visible RAM. USB host declared, no USB DAC or Ethernet interface observed. Both endpoints on wlan0. KaraFun 5.24.4 installed.
+
+[Sample summaries](measurements/onn/summary.txt) from the [wireless harness](MEASURE.md). Receiver negotiated shared low-latency HDMI 48 kHz with 384-frame bursts (8 ms). The separate primary mixer reported 201.33 ms. An active MMAP HDMI output had 384-frame periods. Use the actual stream's endpoint estimate for diagnostics. Neither number measures sound leaving the S90D.
+
+| Trial | Packet / target ms | Output bursts | Sampled median RTT ms | Median output estimate ms | Sequence gaps | Empty events | Skipped frames |
+|---|---|---|---|---|---|---|---|
+| Synthetic, 13 s | 2.5 / 8 | 2 | 8.47 | 48.7 | 1.30% | 62 | 19173 |
+| Muted S25, KaraFun cold launch, 21 s | 5 / 24 | 1 | 9.68 | 41.25 | 0.00% | 29 | 79772 |
+| Muted S25, KaraFun warm launch, 23 s | 5 / 24 | 1 | 13.35 | 41.0 | 0.02% | 89 | 118737 |
+| Muted S25, RoomMic foreground, 23 s | 5 / 24 | 1 | 7.43 | 40.8 | 0.00% | 2 | 0 |
+
+Synthetic PCM peak 512 arrived at the expected level before master mute. S25 capture in the remaining runs used exclusive Voice Performance and transmitted silence. No AAudio xruns reported. The receiver service and packet processing continued under KaraFun, but both launches coincided with severe queue starvation and backlog drops. The foreground control omitted the concurrent mixer dump. More runs with matched instrumentation and a Home-only control are needed to isolate scheduling, network and app effects. No song played. Actual concurrent mixing, intelligibility and acoustic end-to-end latency remain untested. Temporary tests removed from both devices and service shutdown verified.

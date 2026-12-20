@@ -33,3 +33,20 @@ Plan entries are comma separated. Each specifies preset (1 mic, 6 voice recognit
 The debug callback emits a 25 ms tapered sweep from 800 to 6000 Hz instead of passing the live mic through. It samples the monitor mix before master mute for 150 ms on the same output frame clock. Correlation runs outside callbacks. Trial zero is silent. Reject a control with score ≥0.25. Accept a positive interior peak with normalized absolute score ≥0.25 and magnitude at least twice the strongest competitor outside ±2 ms. These are screening thresholds. Inspect rejected counts alongside timing. Only timing, correlation and stream diagnostics go to the logs.
 
 This measures one output path, speaker-to-mic coupling and one capture/queue path in a closed loop. It may include chassis conduction and air travel. A separately recorded external source and output as described above remains the reference for vocal latency. Do not add this loop result to network or TV measurements.
+
+## Two-device wireless screening
+
+Use ADB on a trusted test LAN. Build and install both debug APKs on the phone and TV per README. Keep both devices unlocked. The TV master stays muted. The synthetic mode uses a generated PCM value and no microphone. The muted mode starts phone capture with pre-granted mic permission and sends zeros through the standard packetizer. The test passes a temporary random key through ADB arguments. Use only for test streams.
+
+```sh
+export TV_SERIAL='replace-with-adb-tv-serial'
+export PHONE_SERIAL='replace-with-adb-phone-serial'
+export TV_IP='replace-with-private-tv-address'
+tools/wireless.sh synthetic
+tools/wireless.sh muted
+KARAFUN=1 tools/wireless.sh muted
+adb -s "$TV_SERIAL" uninstall dev.roommic.test
+adb -s "$PHONE_SERIAL" uninstall dev.roommic.test
+```
+
+The script uses 240-frame packets, one requested burst and a 24 ms target. KARAFUN=1 opens the installed TV app six seconds after launching the sender. It does not start a song. Local logs in .tools are overwritten on subsequent runs. Check the report for receiver PCM, a nonzero synthetic peak in the receiver log, sequence gaps, queue starvation, dropped frames and receipts. Test runner success alone only verifies the process completed. The analyzer uses periodic status samples and includes the receiver's brief post-stream tail. Repeated and missed receipts bias its RTT distribution. Queue empty count may include the final drain. No one-way or acoustic delay follows directly from these metrics.
