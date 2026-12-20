@@ -94,3 +94,7 @@ Repeat at the same settings with the listener speaking. Peak 10159/32768 (about 
 ### First usable listening baseline
 
 The singer judged the S25 Ultra → MacBook Pro built-in speakers path probably usable, with roughly half the perceived delay of the onn → HDMI → S90D path. This is a subjective comparison from a short voice test. Keep the settings from commit 190dda9 as the reference for future trials. Validate with a full song before reducing buffers. Wired amplifier output and a second singer remain untested.
+
+## USB expansion identification
+
+ADB product wayne, Realtek RTD1325, Android 14, build UKRB.260113.075.A1 match the [2026 onn 4K stick, DV6137 / WS137K4](https://www.androidtv-guide.com/streaming-gaming/onn-walmart-stick-2026/). [Published connector description](https://androidpctv.com/walmart-onn-4k-streaming-device-2026/) lists one USB-C power port and HDMI. Two Linux root hubs do not imply two physical connectors. ADB confirmed android.hardware.usb.host and USB Device Out / USB Headset Out policy routes. No USB device, DAC or Ethernet interface present during inspection. The model code and connector count are inferred from published hardware information. Verify a powered USB-C host hub and class-compliant DAC before assuming dual-app audio routing or latency improvement. No device settings changed.
