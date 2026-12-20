@@ -4,6 +4,7 @@ import hashlib
 import http.client
 import json
 import os
+import pty
 from pathlib import Path
 import signal
 import ssl
@@ -20,9 +21,10 @@ with tempfile.TemporaryDirectory() as folder:
                 if (Path(folder) / "pipewire-0").exists():
                     break
                 time.sleep(0.1)
+            master, slave = pty.openpty()
             with subprocess.Popen(
                 ["build/roommic-lan/roommic-lan", "--no-mdns"],
-                stdin=subprocess.DEVNULL,
+                stdin=slave,
                 stdout=subprocess.PIPE,
                 text=True,
             ) as cli:
@@ -71,14 +73,29 @@ with tempfile.TemporaryDirectory() as folder:
                     assert any(
                         json.loads(stream.readline())["target"] == 9 for _ in range(25)
                     )
+                    # There is no hardware sink or real mic in this isolated job.
+                    unmute = connect()
+                    unmute.request("POST", "/control", "u", headers)
+                    assert unmute.getresponse().status == 204
+                    assert any(
+                        json.loads(stream.readline())["live"] == 1 for _ in range(25)
+                    )
+                    os.write(master, b"m\n")
+                    assert any(
+                        json.loads(stream.readline())["live"] == 0 for _ in range(25)
+                    )
                     time.sleep(5)
                     nodes = subprocess.check_output(["pw-cli", "ls", "Node"])
                     assert b"roommic-receiver" in nodes
                     stream.close()
+                    os.write(master, b"q\n")
+                    assert cli.wait(timeout=5) == 0
                     print(
                         "Portable CLI, private IPv4, website, TLS controls and PipeWire registration passed"
                     )
                 finally:
+                    os.close(slave)
+                    os.close(master)
                     cli.send_signal(signal.SIGINT)
                     cli.wait(timeout=5)
         finally:

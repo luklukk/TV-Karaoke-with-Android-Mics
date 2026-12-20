@@ -255,12 +255,13 @@ class LanMixer(ThreadingHTTPServer):
 
 
 def console(server):
-    for line in sys.stdin:
-        if line.strip() == "m":
+    # Read a canonical TTY directly so Ctrl+C can exit while the console waits.
+    while line := os.read(sys.stdin.fileno(), 1024):
+        if line.strip() == b"m":
             with server.lock:
                 if server.room:
                     server.room.write("m")
-        if line.strip() == "q":
+        if line.strip() == b"q":
             server.shutdown()
             return
 
