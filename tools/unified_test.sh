@@ -22,5 +22,6 @@ systemctl --user is-enabled roommic-lan
 systemctl --user start roommic-lan
 test "$(roommic service link)" = "$before"
 roommic service status
+python3 tools/unified_update_test.py
 xvfb-run -a -s "-screen 0 1280x900x24" python3 tools/unified_test.py
 roommic service disable

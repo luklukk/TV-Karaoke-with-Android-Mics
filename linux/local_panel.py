@@ -3,6 +3,7 @@
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 import os
+import json
 import secrets
 import select
 import socket
@@ -31,7 +32,10 @@ class Desktop(socketserver.StreamRequestHandler):
                 room.clients.add(session)
             try:
                 self.request.settimeout(2)
-                self.wfile.write(room.info)
+                self.wfile.write(
+                    json.dumps({**json.loads(room.info), "shared": True}).encode()
+                    + b"\n"
+                )
                 last = None
                 buffer = b""
                 beat = time.monotonic()

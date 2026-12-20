@@ -5,7 +5,7 @@ const key = native ? null : location.hash.slice(1) || sessionStorage.roommic;
 if (key) sessionStorage.roommic = key;
 if (!native) history.replaceState(null, "", "/");
 const headers = {"X-RoomMic": key || ""};
-let session, connection, roomCode, hidden = false;
+let session, connection, roomCode, hidden = false, shared = false;
 const notice = $("#notice");
 const target = $("#target");
 const run = $("#run");
@@ -100,7 +100,7 @@ function render(d) {
   $("#count").textContent = count + " / 4 connected";
   $("#mode").textContent = d?.live ? "Master live" : "Master muted";
   $("#mode").classList.toggle("on", Boolean(d?.live));
-  $("#status").textContent = d ? "Receiver running" : "Offline";
+  $("#status").textContent = d ? (shared ? "Shared LAN room" : "Receiver running") : "Offline";
   $("#status").classList.toggle("on", Boolean(d));
   $("#output").textContent = d ? "PipeWire · " + d.state : "—";
   $("#panic").disabled = target.disabled = !d;
@@ -120,6 +120,7 @@ function receive(msg) {
   if (msg.error) throw Error(msg.error);
   if (msg.session) session = msg.session;
   if (msg.code) {
+    shared = Boolean(msg.shared);
     roomCode = msg.code;
     reveal();
     $("#ip").textContent = msg.ip;
@@ -128,7 +129,8 @@ function receive(msg) {
   if (msg.channels) {
     render(msg);
     run.disabled = false;
-    if (run.textContent !== "Stop receiver") run.textContent = "Stop receiver";
+    const stopLabel = shared ? "Stop for everyone" : "Stop receiver";
+    if (run.textContent !== stopLabel) run.textContent = stopLabel;
   }
   if (native && msg.channels) {
     const title = msg.live ? "RoomMic · Live" : "RoomMic · Muted";
