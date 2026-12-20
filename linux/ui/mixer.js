@@ -71,7 +71,8 @@ function strip(i) {
     el.querySelector("small").textContent = master ? "After limiter" : active ? c.ip : "Waiting for phone";
     muted = Boolean(c?.muted);
     mute.disabled = slider.disabled = !c || (!master && !active);
-    mute.textContent = muted ? "Unmute" : "Mute";
+    const action = muted ? "Unmute" : "Mute";
+    if (mute.textContent !== action) mute.textContent = action;
     mute.setAttribute("aria-label", mute.textContent + " " + name);
     mute.classList.toggle("muted", muted);
     if (!c || performance.now() >= hold) {
@@ -127,7 +128,7 @@ function receive(msg) {
   if (msg.channels) {
     render(msg);
     run.disabled = false;
-    run.textContent = "Stop receiver";
+    if (run.textContent !== "Stop receiver") run.textContent = "Stop receiver";
   }
   if (native && msg.channels) {
     const title = msg.live ? "RoomMic · Live" : "RoomMic · Muted";
