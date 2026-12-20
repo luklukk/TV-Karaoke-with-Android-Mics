@@ -1,0 +1,116 @@
+"""Per-user identity, readiness and activity for the systemd receiver."""
+
+from contextlib import contextmanager
+import fcntl
+import json
+import os
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+import time
+
+STATE = Path.home() / ".local/state/roommic-lan"
+
+
+def save(path, contents):
+    temp = path.with_name("." + path.name + ".new")
+    temp.write_text(contents)
+    temp.replace(path)
+
+
+def initialize():
+    os.umask(0o077)
+    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    STATE.chmod(0o700)
+
+
+def identity():
+    path = STATE / "token"
+    if not path.exists():
+        save(path, secrets.token_urlsafe(24))
+    return path.read_text().strip()
+
+
+def certificate(host):
+    cert, key = STATE / "server.pem", STATE / "server.key"
+    if cert.exists() and key.exists():
+        result = subprocess.run(
+            [
+                "openssl",
+                "x509",
+                "-in",
+                cert,
+                "-noout",
+                "-checkend",
+                "604800",
+                "-checkip",
+                host,
+            ],
+            capture_output=True,
+        )
+        if result.returncode == 0 and b"does match certificate" in result.stdout:
+            return cert, key
+    from lan import generate_certificate
+
+    generate_certificate(host, cert, key, 365)
+    return cert, key
+
+
+@contextmanager
+def gate(exclusive=False):
+    # Keep a shared lock for each live browser. During activation, refuse new ones.
+    with (STATE / "sessions.lock").open("a") as file:
+        mode = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
+        try:
+            fcntl.flock(file, mode | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+        else:
+            yield True
+
+
+class Monitor:
+    def __init__(self, server, fingerprint):
+        self.server = server
+        self.last_seen = 0
+        self.idle = None
+        self.next_check = 0
+        server.key = identity()
+        save(
+            STATE / "link",
+            f"Certificate SHA-256 {fingerprint}\n{server.origin}/#{server.key}\n",
+        )
+        self.tick()
+        endpoint = os.environ.get("NOTIFY_SOCKET")
+        if endpoint:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+                sock.connect(
+                    endpoint.replace("@", "\0", 1)
+                    if endpoint.startswith("@")
+                    else endpoint
+                )
+                sock.sendall(b"READY=1")
+
+    def tick(self):
+        room = self.server.room
+        now = time.monotonic()
+        if room.ended and room.process.returncode != 0:
+            raise OSError("Native receiver exited unexpectedly")
+        if not room.ended and room.latest:
+            data = json.loads(room.latest)
+            if (
+                room.clients
+                or data["live"]
+                or any(ch["active"] for ch in data["channels"])
+            ):
+                self.last_seen = now
+        idle = now - self.last_seen > 60
+        if self.idle != idle:
+            save(STATE / "activity", "idle" if idle else "busy")
+            self.idle = idle
+        if now >= self.next_check:
+            self.next_check = now + 30
+            # A changed DHCP lease requires new bindings and a new IP certificate.
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+                probe.bind((self.server.server_address[0], 0))

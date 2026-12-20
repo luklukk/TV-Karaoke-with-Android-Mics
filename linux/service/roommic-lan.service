@@ -1,0 +1,19 @@
+[Unit]
+Description=RoomMic LAN microphone receiver
+Wants=pipewire.service wireplumber.service
+After=pipewire.service wireplumber.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/roommic-service run
+EnvironmentFile=-%h/.config/roommic-lan/environment
+Restart=always
+RestartSec=10
+TimeoutStartSec=25
+TimeoutStopSec=8
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

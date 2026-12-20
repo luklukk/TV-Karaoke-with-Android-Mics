@@ -46,41 +46,45 @@ def address():
     raise ValueError("No private IPv4 address found")
 
 
+def generate_certificate(host, cert, key, days):
+    subprocess.run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "ec",
+            "-pkeyopt",
+            "ec_paramgen_curve:prime256v1",
+            "-noenc",
+            "-days",
+            str(days),
+            "-subj",
+            "/CN=RoomMic LAN",
+            "-addext",
+            f"subjectAltName=IP:{host}",
+            "-addext",
+            "basicConstraints=critical,CA:FALSE",
+            "-addext",
+            "extendedKeyUsage=serverAuth",
+            "-keyout",
+            key,
+            "-out",
+            cert,
+        ],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+
+
 def tls_context(host, cert=None, key=None):
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     with tempfile.TemporaryDirectory() as folder:
         if not cert:
             cert, key = Path(folder) / "server.pem", Path(folder) / "server.key"
-            subprocess.run(
-                [
-                    "openssl",
-                    "req",
-                    "-x509",
-                    "-newkey",
-                    "ec",
-                    "-pkeyopt",
-                    "ec_paramgen_curve:prime256v1",
-                    "-noenc",
-                    "-days",
-                    "30",
-                    "-subj",
-                    "/CN=RoomMic LAN",
-                    "-addext",
-                    f"subjectAltName=IP:{host}",
-                    "-addext",
-                    "basicConstraints=critical,CA:FALSE",
-                    "-addext",
-                    "extendedKeyUsage=serverAuth",
-                    "-keyout",
-                    key,
-                    "-out",
-                    cert,
-                ],
-                check=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
-            )
+            generate_certificate(host, cert, key, 30)
         context.load_cert_chain(cert, key)
         leaf = (
             Path(cert).read_text().split("-----END CERTIFICATE-----")[0]
@@ -158,6 +162,16 @@ class Room:
 
 class RemotePanel(Panel):
     def stream(self):
+        if self.server.monitor:
+            from daemon_state import gate
+
+            with gate() as allowed:
+                if not allowed:
+                    return self.send_error(503)
+                return self.share()
+        return self.share()
+
+    def share(self):
         server = self.server
         session = secrets.token_hex(16)
         try:
@@ -203,12 +217,17 @@ class LanMixer(ThreadingHTTPServer):
         self.lock = threading.Lock()
         self.room = None
         self.stopping = False
+        self.monitor = None
         self.slots = threading.BoundedSemaphore(32)
         super().__init__((host, port), RemotePanel)
         self.authority = (
             host if self.server_port == 443 else f"{host}:{self.server_port}"
         )
         self.origin = "https://" + self.authority
+
+    def service_actions(self):
+        if self.monitor:
+            self.monitor.tick()
 
     def verify_request(self, request, client_address):
         return private(client_address[0]) or client_address[0] == "127.0.0.1"
@@ -281,6 +300,7 @@ def main():
     parser.add_argument("--master", type=int, default=25)
     parser.add_argument("--sink")
     parser.add_argument("--no-mdns", action="store_true")
+    parser.add_argument("--service", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if not ENGINE.is_file():
         parser.error("Build the receiver with linux/build.sh first.")
@@ -292,6 +312,12 @@ def main():
             parser.error("Select a private LAN IPv4 address with --bind.")
         if not 0 <= args.port <= 65535:
             parser.error("Invalid port")
+        if args.service:
+            import daemon_state
+
+            daemon_state.initialize()
+            if not args.cert:
+                args.cert, args.key_file = daemon_state.certificate(host)
         context, fingerprint = tls_context(host, args.cert, args.key_file)
         command = [
             str(ENGINE),
@@ -320,15 +346,34 @@ def main():
                         parser.error(
                             "Receiver did not start. Check PipeWire and quit any other receiver."
                         )
-                print("RoomMic LAN • starts muted • m + Enter mutes, q + Enter stops")
-                print("Certificate SHA-256", fingerprint)
-                print(
-                    "Private mixer link", server.origin + "/#" + server.key, flush=True
-                )
-                if sys.stdin.isatty():
-                    threading.Thread(
-                        target=console, args=(server,), daemon=True
-                    ).start()
+                if args.service:
+                    with room.changed:
+                        if (
+                            not room.changed.wait_for(
+                                lambda: room.latest or room.ended, 6
+                            )
+                            or not room.latest
+                        ):
+                            parser.error("No receiver status received")
+                    server.monitor = daemon_state.Monitor(server, fingerprint)
+                    print(
+                        "RoomMic ready. Run roommic-service link as the audio user.",
+                        flush=True,
+                    )
+                else:
+                    print(
+                        "RoomMic LAN • starts muted • m + Enter mutes, q + Enter stops"
+                    )
+                    print("Certificate SHA-256", fingerprint)
+                    print(
+                        "Private mixer link",
+                        server.origin + "/#" + server.key,
+                        flush=True,
+                    )
+                    if sys.stdin.isatty():
+                        threading.Thread(
+                            target=console, args=(server,), daemon=True
+                        ).start()
                 server.serve_forever()
             except KeyboardInterrupt:
                 pass

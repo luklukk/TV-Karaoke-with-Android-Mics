@@ -1,0 +1,9 @@
+[Unit]
+Description=Check for signed RoomMic LAN updates
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/roommic-service update
+TimeoutStartSec=4min
+UMask=0077
+NoNewPrivileges=yes

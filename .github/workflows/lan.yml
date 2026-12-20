@@ -4,6 +4,10 @@ on:
   push:
     paths:
       - 'linux/lan.py'
+      - 'linux/daemon_state.py'
+      - 'linux/manage.py'
+      - 'linux/service/**'
+      - 'linux/VERSION'
       - 'linux/web.py'
       - 'linux/roommic-lan'
       - 'linux/package-lan.sh'
@@ -44,6 +48,20 @@ jobs:
             ip addr add 192.168.88.2/24 dev lo
             exec runuser -u "$SUDO_USER" -- timeout 30 python3 tools/lan_package_test.py
           '
+      - name: Verify installed systemd user service and signed updater
+        run: |
+          sudo apt-get install -y --no-install-recommends dbus-user-session ./build/roommic-lan_*.deb
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR=/run/user/$(id -u)
+          export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+          sudo systemctl start user@$(id -u).service
+          sudo ip addr add 192.168.88.221/32 dev lo
+          mkdir -p ~/.config/roommic-lan
+          echo 'ROOMMIC_OPTIONS="--bind 192.168.88.221 --no-mdns"' > ~/.config/roommic-lan/environment
+          systemctl --user daemon-reload
+          systemd-analyze --user verify roommic-lan.service roommic-update.timer roommic-update.service
+          trap 'journalctl --user -u roommic-lan.service -n 25 --no-pager' ERR
+          /usr/bin/python3 tools/lan_service_test.py
       - uses: actions/upload-artifact@v6
         with:
           name: roommic-lan
