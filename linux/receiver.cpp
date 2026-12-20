@@ -19,6 +19,7 @@
 #include <unistd.h>
 
 #include <atomic>
+#include <cerrno>
 #include <cmath>
 #include <csignal>
 #include <cstdio>
@@ -223,7 +224,11 @@ struct AudioEngine {
         pw_thread_loop_unlock(loop);
 
         if (rc < 0) {
-            fprintf(stderr, "Failed to connect PipeWire stream (err=%d).\n", rc);
+            fprintf(stderr, "Failed to connect PipeWire stream (err=%d: %s).\n", rc, strerror(-rc));
+            if (rc == -EHOSTDOWN) {
+                fprintf(stderr, "Hint: ensure PipeWire is running for uid %u and XDG_RUNTIME_DIR contains pipewire-0.\n",
+                        unsigned(geteuid()));
+            }
             return false;
         }
         if (pw_thread_loop_start(loop) < 0) {
@@ -500,6 +505,18 @@ int main(int argc, char** argv) {
     signal(SIGINT, handle_signal);
     signal(SIGTERM, handle_signal);
     signal(SIGHUP, handle_signal);
+
+    // Allow running via `sudo -iu <desktop-user>` over SSH when XDG_RUNTIME_DIR wasn't preserved.
+    const char* xdg = getenv("XDG_RUNTIME_DIR");
+    if (!xdg || !*xdg) {
+        char runtime_dir[64];
+        snprintf(runtime_dir, sizeof(runtime_dir), "/run/user/%u", unsigned(geteuid()));
+        char pw_sock[96];
+        snprintf(pw_sock, sizeof(pw_sock), "%s/pipewire-0", runtime_dir);
+        if (access(pw_sock, F_OK) == 0) {
+            setenv("XDG_RUNTIME_DIR", runtime_dir, 1);
+        }
+    }
 
     pw_init(&argc, &argv);
     AudioEngine audio;
