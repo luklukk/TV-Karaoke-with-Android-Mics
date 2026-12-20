@@ -83,6 +83,32 @@ The singer found this configuration probably usable during a short voice test. T
 
 Use a Linux PC on wired Ethernet with direct analog 3.5 mm or USB DAC output into the amplifier (bypassing TV HDMI audio latency). PipeWire mixes RoomMic's low-latency stream alongside browser audio (such as KaraFun Web in Chromium/Chrome) on the same output without audio-focus conflicts. Supports up to 4 simultaneous singers with reordering, per-channel gain/mute, live queue target tuning, and optional Avahi DNS-SD discovery (`_roommic._udp`).
 
+### CLI receiver with LAN browser control
+
+Use this mode to run audio on the NUC and open the same mixer from multiple laptops on your home network. No desktop or browser is required on the NUC. Use the account with the running PipeWire session. Quit Tauri, the terminal receiver or any previous mixer first. They use the same UDP port. The CLI package can be installed alongside Tauri.
+
+**Portable Ubuntu 24.04 x86-64 build**
+
+Download the [LAN archive](https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/download/lan-v0.5.0/roommic-lan-0.5.0-amd64.tar.gz) to the NUC and run the following over SSH.
+
+```sh
+tar xzf roommic-lan-0.5.0-amd64.tar.gz
+./roommic-lan/roommic-lan
+```
+
+The archive uses Python 3 with its standard library, OpenSSL 3, iproute2 for address detection and the native receiver's PipeWire and audio runtime libraries. The [Debian package](https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/download/lan-v0.5.0/roommic-lan_0.5.0_amd64.deb) resolves dependencies and adds a `roommic-lan` command. Install with `sudo apt install --no-install-recommends ./roommic-lan_0.5.0_amd64.deb`, then run `roommic-lan` as the normal user. From a source checkout with build dependencies installed, run `./linux/build.sh` followed by `./linux/roommic-lan`. To generate the two packages run `./linux/package-lan.sh` on Ubuntu 24.04 amd64.
+
+**Connect from a laptop**
+
+1. Keep the launcher running. Open the full **Private mixer link** printed in the terminal, including everything after `#`, in a current browser on the home LAN. No SSH tunnel or laptop installation is needed. Anyone with the link and network access can control the room and see its pairing code. Share it only with trusted people. Quit and relaunch the CLI to revoke it.
+2. The default HTTPS certificate is self-signed and generated on each launch. If the browser warns, inspect the certificate details and compare its SHA-256 fingerprint with the terminal before proceeding. Ignore letter case and colon separators. If you cannot confirm a match, stop. To use your own trusted certificate pass `--cert /path/cert.pem --key-file /path/key.pem` with the NUC's IP in the certificate's subject alternative names.
+3. Enter the displayed **receiver IP and room code** on the phone. Start with low amplifier volume. Unmute the phone, confirm meter movement, then unmute Master. The laptop only exchanges status and controls. Audio travels from the phone to the NUC over UDP.
+4. Multiple browsers can move the same controls. Closing one leaves the others connected. When the server detects the last disconnect, it mutes the master and retains the room and faders. Detection can take time with a sleeping laptop or failed Wi-Fi. Always mute before leaving. **Esc** mutes with the page focused. In the launcher terminal use `m` then Enter for master mute and `q` then Enter or Ctrl+C to quit. Stop phone capture separately. **Stop receiver** ends the shared room for everyone but leaves the CLI listening. Starting again generates a new phone code.
+
+The CLI automatically prefers the default route's private IPv4 address. Use `--bind NUC_LAN_IP` to pick another private interface for both audio and HTTPS. Optional flags include `--port 41749 --quantum 128 --target 12 --master 25 --no-mdns --sink NODE_NAME`. Allow TCP 41749 for browser control and UDP 41748 for mic audio only from your trusted LAN if the NUC firewall blocks them. Do not forward these ports on your router. Guest Wi-Fi client isolation may prevent access.
+
+Unlike the single-tab local browser launcher, the LAN server owns a persistent receiver and distributes its latest status to authorized sessions. It checks private IPv4 sources, the Host and Origin headers, a random launcher token and a per-stream control ID. Slow clients skip stale snapshots. No cloud service or internet connection is required during use. See [Python TLS contexts](https://docs.python.org/3/library/ssl.html#ssl.SSLContext) and [OpenSSL certificate generation](https://docs.openssl.org/3.0/man1/openssl-req/) for the libraries used.
+
 ### Standalone Tauri mixer for the NUC
 
 Download the [Ubuntu 24.04 x86-64 desktop release](https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/tag/linux-v0.4.0). Use one of the following builds. Quit the previous RoomMic receiver with `q` and Enter, or close its mixer first. The new application owns its receiver.
@@ -127,7 +153,7 @@ sudo apt install --no-install-recommends build-essential pkg-config libpipewire-
 
 Build outputs go to `build/`. The app loads `roommic-linux` beside its own executable. To test the assembled application, run the extracted portable build. The shared HTML assets are in `linux/ui/`. The Tauri entry point and command validation live in `linux/tauri/src/main.rs`.
 
-### Optional browser mixer
+### Optional local-only browser mixer
 
 ![RoomMic web mixer with simulated microphones](docs/web-mixer.png)
 
