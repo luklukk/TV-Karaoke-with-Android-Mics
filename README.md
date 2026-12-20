@@ -83,20 +83,60 @@ The singer found this configuration probably usable during a short voice test. T
 
 Use a Linux PC on wired Ethernet with direct analog 3.5 mm or USB DAC output into the amplifier (bypassing TV HDMI audio latency). PipeWire mixes RoomMic's low-latency stream alongside browser audio (such as KaraFun Web in Chromium/Chrome) on the same output without audio-focus conflicts. Supports up to 4 simultaneous singers with reordering, per-channel gain/mute, live queue target tuning, and optional Avahi DNS-SD discovery (`_roommic._udp`).
 
-### CLI receiver with LAN browser control
+### Boot service and automatic LAN updates
+
+Use the Ubuntu 24.04 amd64 **Debian package** for this setup. The portable tarball remains a foreground CLI. Stop the old terminal receiver or Tauri mixer first. SSH into the NUC as the regular account that owns PipeWire. Avoid a root shell.
+
+```sh
+wget https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/download/lan-v0.6.0/roommic-lan_0.6.0_amd64.deb
+sudo apt install --no-install-recommends ./roommic-lan_0.6.0_amd64.deb
+sudo loginctl enable-linger "$USER"
+roommic-service enable --auto-update
+```
+
+The last command enables the service now and at boot, turns on the daily timer and prints the private HTTPS link and SHA-256 certificate fingerprint. Use `roommic-service enable` on a fresh installation to omit automatic updates. [Lingering](https://www.freedesktop.org/software/systemd/man/latest/loginctl.html) starts the entire user's service manager at boot and keeps it running across logouts. It applies to all enabled services for that user. The receiver and updater run without root. There is no need to leave SSH or a browser open.
+
+**Connect and verify**
+
+- Open the full private link on a trusted laptop. Compare the browser's certificate fingerprint against `roommic-service link` before accepting a self-signed certificate. Bookmark the full link from the terminal, including its fragment. The page clears the fragment from the address bar.
+- The service stores its token, link and TLS key under `~/.local/state/roommic-lan/` with owner-only permissions. The token persists across restarts. The default certificate is reused for the same IP and renewed at startup near expiry. A changed LAN address changes the URL and certificate. A DHCP reservation helps. The **phone room code** is fresh at every receiver restart. Output always starts muted.
+- Close the SSH session. Check the browser mixer again, then test after the next NUC reboot before logging into its desktop. Test low-volume audio separately. Lingering can start PipeWire without granting a logged-out user access to physical audio hardware. Check `wpctl status` for the actual output device if the web page works but audio is silent. The service shares UDP 41748 with all other receiver modes. Stop the service before switching to Tauri.
+- The receiver retries after network or startup failures. For multiple network interfaces, create `~/.config/roommic-lan/environment` with a line such as `ROOMMIC_OPTIONS="--bind 192.168.68.50 --target 12 --quantum 128"`, substituting the NUC's own IP. Restart using `systemctl --user restart roommic-lan`.
+
+| Command as the normal user | Action |
+| --- | --- |
+| `roommic-service link` | Print the current private URL and certificate fingerprint |
+| `roommic-service status` | Show selected version, service state and update timer |
+| `roommic-service rotate` | Revoke the private link and restart the room muted |
+| `roommic-service update` | Check now and install an eligible update while idle |
+| `roommic-service auto-on` / `roommic-service auto-off` | Enable or disable scheduled checks |
+| `roommic-service rollback` | Return to the retained previous version when idle and turn off scheduled updates |
+| `systemctl --user stop roommic-lan` | Stop until manually started or the next boot |
+| `roommic-service disable` | Stop and disable both service and timer |
+| `journalctl --user -u roommic-lan -u roommic-update -n 50 --no-pager` | Read recent service and update logs |
+
+Disabling RoomMic leaves lingering alone. If you enabled it solely for RoomMic and no other user services depend on it, undo it separately with `sudo loginctl disable-linger "$USER"`.
+
+**How the updater works**
+
+The [systemd timer](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html) checks daily around 04:00–04:30 NUC local time, with catch-up after missed runs. The receiver works offline. Only the optional update check needs GitHub access. Close mixer tabs and stop phone senders for at least a minute to allow an update. If busy or offline the service keeps running and the timer tries again the following day.
+
+The updater selects newer stable `lan-vX.Y.Z` releases from the [repository releases](https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases) containing both the matching amd64 tarball and detached signature. It skips prereleases and other products. [OpenSSL](https://docs.openssl.org/3.0/man1/openssl-pkeyutl/) verifies the archive using the pinned Ed25519 public key before extraction. The embedded version must match the release. It switches the user's active runtime, restarts the receiver and reverts on failed startup. This checks process readiness, not physical playback. The base Debian package, management command, systemd units, trust key and OS libraries are not replaced by this timer. Those require an explicit package upgrade. A successful update starts a new muted room and changes the phone code.
+
+### Foreground CLI receiver with LAN browser control
 
 Use this mode to run audio on the NUC and open the same mixer from multiple laptops on your home network. No desktop or browser is required on the NUC. Use the account with the running PipeWire session. Quit Tauri, the terminal receiver or any previous mixer first. They use the same UDP port. The CLI package can be installed alongside Tauri.
 
 **Portable Ubuntu 24.04 x86-64 build**
 
-Download the [LAN archive](https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/download/lan-v0.5.0/roommic-lan-0.5.0-amd64.tar.gz) to the NUC and run the following over SSH.
+Download the [LAN archive](https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/download/lan-v0.6.0/roommic-lan-0.6.0-amd64.tar.gz) to the NUC and run the following over SSH.
 
 ```sh
-tar xzf roommic-lan-0.5.0-amd64.tar.gz
+tar xzf roommic-lan-0.6.0-amd64.tar.gz
 ./roommic-lan/roommic-lan
 ```
 
-The archive uses Python 3 with its standard library, OpenSSL 3, iproute2 for address detection and the native receiver's PipeWire and audio runtime libraries. The [Debian package](https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/download/lan-v0.5.0/roommic-lan_0.5.0_amd64.deb) resolves dependencies and adds a `roommic-lan` command. Install with `sudo apt install --no-install-recommends ./roommic-lan_0.5.0_amd64.deb`, then run `roommic-lan` as the normal user. From a source checkout with build dependencies installed, run `./linux/build.sh` followed by `./linux/roommic-lan`. To generate the two packages run `./linux/package-lan.sh` on Ubuntu 24.04 amd64.
+The archive uses Python 3 with its standard library, OpenSSL 3, iproute2 for address detection and the native receiver's PipeWire and audio runtime libraries. The [Debian package](https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/download/lan-v0.6.0/roommic-lan_0.6.0_amd64.deb) resolves dependencies and adds a `roommic-lan` command. Install with `sudo apt install --no-install-recommends ./roommic-lan_0.6.0_amd64.deb`, then run `roommic-lan` as the normal user. From a source checkout with build dependencies installed, run `./linux/build.sh` followed by `./linux/roommic-lan`. To generate the two packages run `./linux/package-lan.sh` on Ubuntu 24.04 amd64.
 
 **Connect from a laptop**
 
