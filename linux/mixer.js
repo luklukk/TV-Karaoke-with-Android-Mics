@@ -1,0 +1,179 @@
+"use strict";
+const $ = selector => document.querySelector(selector);
+const key = location.hash.slice(1) || sessionStorage.roommic;
+if (key) sessionStorage.roommic = key;
+history.replaceState(null, "", "/");
+const headers = {"X-RoomMic": key || ""};
+let session, connection, roomCode, hidden = false;
+const notice = $("#notice");
+const target = $("#target");
+const run = $("#run");
+
+// Coalesce slider motion while a previous update is in flight.
+const pending = new Map();
+let sending = false;
+async function command(text, name = text) {
+  if (!session) return;
+  if (text === "m" || text === "q") pending.clear();
+  pending.set(name, text);
+  if (sending) return;
+  sending = true;
+  try {
+    while (pending.size && session) {
+      const [id, body] = pending.entries().next().value;
+      pending.delete(id);
+      const response = await fetch("/control", {
+        method:"POST", body, headers:{...headers, "X-Session":session},
+        signal:AbortSignal.timeout(1500)
+      });
+      if (!response.ok) throw Error();
+    }
+  } catch {
+    notice.textContent = "Control connection lost. Check receiver before restarting.";
+    notice.hidden = false;
+    connection?.abort();
+  } finally {
+    sending = false;
+  }
+}
+
+function strip(i) {
+  const master = i === 4;
+  const name = master ? "Master" : "Mic " + (i+1);
+  const prefix = master ? "" : "c " + (i+1) + " ";
+  const el = $("#strip").content.firstElementChild.cloneNode(true);
+  const slider = el.querySelector("input");
+  const mute = el.querySelector("button");
+  const peak = el.querySelector(".values span");
+  const value = el.querySelector("b");
+  const meter = el.querySelector(".meter div");
+  const stats = document.createElement("div");
+  $("#stats").append(stats);
+  $("#mixer").append(el);
+  el.querySelector("h3").textContent = name;
+  slider.setAttribute("aria-label", name + " gain percent");
+  slider.max = master ? 100 : 150;
+  let muted, hold = 0, clipped = 0;
+  slider.oninput = () => {
+    hold = performance.now() + 350;
+    value.textContent = slider.value + "%";
+    command((master ? "v " : prefix) + slider.value, name);
+  };
+  mute.onclick = () => command(prefix + (muted ? "u" : "m"), name + " mute");
+  return (c, audio) => {
+    const active = Boolean(c?.active);
+    el.classList.toggle("on", active);
+    el.querySelector("small").textContent = master ? "After limiter" : active ? c.ip : "Waiting for phone";
+    muted = Boolean(c?.muted);
+    mute.disabled = slider.disabled = !c || (!master && !active);
+    mute.textContent = muted ? "Unmute" : "Mute";
+    mute.setAttribute("aria-label", mute.textContent + " " + name);
+    mute.classList.toggle("muted", muted);
+    if (!c || performance.now() >= hold) {
+      slider.value = c?.gain || 0;
+      value.textContent = c ? slider.value + "%" : "—";
+    }
+    const db = active && c.peak ? 20 * Math.log10(c.peak / 32768) : -Infinity;
+    meter.style.transform = "scaleY(" + Math.min(1, Math.max(0, -db / 48)) + ")";
+    if (active && c.peak >= 32767) clipped = performance.now() + 750;
+    const clip = active && performance.now() < clipped;
+    peak.classList.toggle("clip", clip);
+    peak.textContent = clip ? "CLIP" : db > -80 ? db.toFixed(1) + " dBFS" : "−∞ dBFS";
+    el.querySelector("footer").textContent = !active ? "—" : master ?
+      audio.burst + " frames / callback" :
+      (c.depth/48).toFixed(1) + " ms · " + c.loss.toFixed(1) + "% gaps";
+    stats.textContent = active && !master ?
+      name + " · " + c.frames/48 + " ms PCM · " + c.jitter.toFixed(2) +
+      " ms jitter · " + c.late + " late · " + c.empty + " empty · " + c.full +
+      " full · " + c.skipped + " skipped frames · " + c.trim + " ppm trim" : "";
+  };
+}
+const strips = Array.from({length:5}, (_, i) => strip(i));
+function render(d) {
+  const count = d?.channels.filter(c => c.active).length || 0;
+  $("#count").textContent = count + " / 4 connected";
+  $("#mode").textContent = d?.live ? "Master live" : "Master muted";
+  $("#mode").classList.toggle("on", Boolean(d?.live));
+  $("#status").textContent = d ? "Receiver running" : "Offline";
+  $("#status").classList.toggle("on", Boolean(d));
+  $("#output").textContent = d ? "PipeWire · " + d.state : "—";
+  $("#panic").disabled = target.disabled = !d;
+  if (document.activeElement !== target) target.value = d?.target || "";
+  for (let i=0; i<4; i++) strips[i](d?.channels[i], d);
+  strips[4](d && {active:true, peak:d.output, gain:d.master, muted:!d.live}, d);
+  const delay = d?.delay_us >= 0 ? (d.delay_us/1000).toFixed(2) + " ms" : "unknown";
+  $("#audio").textContent = d ? $("#audio").dataset.request + " · " + d.burst +
+    " frames actual · " + (d.gap_us/1000).toFixed(2) + " ms callback gap · " +
+    delay + " PipeWire delay · " + d.bad + " rejected packets" : "";
+}
+function reveal() {
+  $("#code").textContent = !roomCode ? "—" : hidden ? "•••-•••" : roomCode;
+  $("#hide").textContent = hidden ? "Show" : "Hide";
+}
+async function start() {
+  notice.hidden = true;
+  connection = new AbortController();
+  run.disabled = true;
+  try {
+    const response = await fetch("/stream", {method:"POST", headers, signal:connection.signal});
+    if (response.status === 409) throw Error("Another mixer tab is open. Close it, then try again.");
+    if (response.status === 403) throw Error("Open the full private link printed by the launcher.");
+    if (!response.ok) throw Error("Cannot start receiver. Check the native build.");
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = "";
+    while (true) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      buffer += value;
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      for (const line of lines) {
+        const msg = JSON.parse(line);
+        if (msg.error) throw Error(msg.error);
+        if (msg.session) session = msg.session;
+        if (msg.code) {
+          roomCode = msg.code;
+          reveal();
+          $("#ip").textContent = msg.ip;
+          $("#audio").dataset.request = msg.quantum + " frames requested";
+        }
+        if (msg.channels) {
+          render(msg);
+          run.disabled = false;
+          run.textContent = "Stop receiver";
+        }
+      }
+    }
+    if (!run.disabled) throw Error("Receiver disconnected. Check the terminal before restarting.");
+  } catch (e) {
+    if (e.name !== "AbortError") {
+      notice.textContent = e.message.includes("Address already in use") ?
+        "Audio port busy. Stop the terminal receiver with q and Enter, then try again." : e.message;
+      notice.hidden = false;
+    }
+  } finally {
+    connection.abort();
+    connection = session = roomCode = null;
+    pending.clear();
+    $("#ip").textContent = "—";
+    reveal();
+    render(null);
+    run.textContent = "Start receiver";
+    run.disabled = false;
+  }
+}
+run.onclick = () => {
+  if (!connection) return start();
+  run.disabled = true;
+  command("q");
+};
+$("#panic").onclick = () => command("m");
+document.addEventListener("keydown", e => { if (e.key === "Escape") command("m"); });
+window.addEventListener("pagehide", () => connection?.abort());
+$("#hide").onclick = () => { hidden = !hidden; reveal(); };
+target.onchange = () => {
+  if (target.value && target.checkValidity()) command("t " + target.value, "target");
+  target.blur();
+};
+render(null);
+start();

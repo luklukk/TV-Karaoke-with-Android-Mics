@@ -1,0 +1,76 @@
+:root {
+  color-scheme: dark;
+  --mint:#58e3bd; --muted:#a4b2c3; --line:#2b3746; --red:#ff928a;
+  font: 16px system-ui, sans-serif; font-variant-numeric:tabular-nums;
+  background:#0d121a; color:#eef4ff;
+}
+* {box-sizing:border-box}
+body,h1,h2,h3,p {margin:0}
+header, .room, .title, h1, .rack, .values {display:flex;align-items:center;gap:16px}
+header {padding:17px max(3vw, (100vw - 1300px)/2);border-bottom:1px solid var(--line);background:#121923}
+h1 {font-size:24px;gap:11px;letter-spacing:-1px}
+img {width:36px}
+#status, #mode, #count {font-size:14px;font-weight:600;color:var(--muted)}
+#status::before, h3::before, #mode::before {content:"";display:inline-block;width:9px;height:9px;margin-right:9px;border-radius:50%;background:#506071;vertical-align:2px}
+#status.on::before, .on h3::before, #mode.on::before {background:var(--mint);box-shadow:0 0 9px #58e3bd55}
+#run,#mode {margin-left:auto}
+button,input {font:inherit;color:inherit}
+button,#target {border:1px solid #3d495a;border-radius:9px;background:#212d3b;padding:10px 16px;font-weight:600}
+button,summary,input {cursor:pointer}
+button:hover:enabled {filter:brightness(1.3)}
+button:disabled,input:disabled {opacity:.5;cursor:default}
+:focus-visible {outline:3px solid #9bc8ff;outline-offset:3px}
+#panic,.muted,#notice {background:#392027;color:var(--red);border:1px solid #8f484a}
+kbd {font:12px system-ui;margin-left:7px;border:1px solid #995456;border-radius:4px;padding:1px 4px}
+main {width:min(94%,1300px);margin:24px auto}
+#notice {padding:16px;border-radius:10px;margin-bottom:18px}
+.room,article,details {border:1px solid var(--line);border-radius:16px;background:#151e2a}
+.room {justify-content:space-between;padding:18px 26px;flex-wrap:wrap}
+label {display:block;text-transform:uppercase;letter-spacing:1.4px;color:var(--muted);font:bold 12px system-ui;margin-bottom:7px}
+strong {font-size:clamp(17px,1.6vw,24px)}
+#code {letter-spacing:2px;color:var(--mint)}
+#hide {font-size:13px;padding:5px 10px;margin-left:4px;vertical-align:3px}
+#target {width:76px;padding:5px 8px}
+.title {margin:22px 0 14px}
+h2 {font-size:21px}
+#mode {color:var(--red)}
+#mode::before {background:currentColor}
+#mode.on {color:var(--mint)}
+#mixer {display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+article {padding:clamp(12px,1.5vw,22px);min-width:0}
+article:last-child {background:#142929;border-color:#32635d}
+h3 {font-size:20px;margin-bottom:4px}
+small,footer,p,#stats {color:var(--muted);font-size:14px}
+.rack {height:clamp(160px,31vh,440px);justify-content:center;gap:13px;margin:24px 0 14px}
+.scale {display:flex;flex-direction:column;justify-content:space-between;height:calc(100% + 12px);font:12px monospace;color:var(--muted);text-align:right}
+.meter {height:100%;width:24%;position:relative;background:linear-gradient(#ff766f 6%,#ffc369 6% 21%,var(--mint) 21%,#29b796);mask:repeating-linear-gradient(to top,black 0 6px,transparent 6px 9px)}
+.meter div {height:100%;background:#33404c;transform-origin:top}
+input[type=range] {writing-mode:vertical-lr;direction:rtl;height:100%;width:44px;appearance:none;background:linear-gradient(#080e15,#080e15) center/7px 100% no-repeat;margin:0 0 0 8px}
+input[type=range]::-webkit-slider-thumb {appearance:none;width:42px;height:26px;border-radius:5px;box-shadow:0 3px 7px #050910aa;background:linear-gradient(#eef4fa,#a5b6c7 45%,#233240 46% 54%,#a5b6c7 55%,#cfdce7)}
+input[type=range]::-moz-range-thumb {width:40px;height:24px;border:0;border-radius:5px;background:linear-gradient(#eef4fa,#a5b6c7 45%,#233240 46% 54%,#a5b6c7 55%,#cfdce7)}
+.values {justify-content:space-between;gap:2px;margin-bottom:14px}
+.values span {font-size:13px;color:var(--mint)}
+.values .clip {color:var(--red)}
+article button {width:100%}
+footer {margin-top:14px;font-size:13px;text-align:center}
+details {padding:16px 20px;margin-top:18px}
+summary {font-weight:600}
+p,#stats {line-height:1.7;margin-top:10px}
+@media(max-width:940px){
+  #mixer {gap:6px}
+  .rack {gap:5px}
+  footer {font-size:12px}
+  .room {padding:14px}
+}
+@media(max-width:760px){
+  header,.title {flex-wrap:wrap;gap:10px}
+  header {position:sticky;top:0;z-index:2;padding:10px}
+  #mixer {grid-template-columns:repeat(2,1fr)}
+  article:last-child {grid-row:1;grid-column:1/-1}
+  .rack {height:145px;margin:14px 0}
+  #status {margin-left:auto}
+  #run {margin-left:0}
+  .room>div {min-width:42%}
+  #count,kbd {display:none}
+  button {padding:9px}
+}

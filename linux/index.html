@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RoomMic · Live mixer</title>
+<link rel="icon" href="/roommic.svg">
+<link rel="stylesheet" href="/mixer.css">
+<script defer src="/mixer.js"></script>
+</head>
+<body>
+<header>
+  <h1><img src="/roommic.svg" alt="">RoomMic</h1>
+  <span id="status" role="status">Connecting</span>
+  <button id="run" disabled>Stop receiver</button>
+  <button id="panic" disabled>Mute all <kbd>Esc</kbd></button>
+</header>
+<main>
+  <div id="notice" role="alert" hidden></div>
+  <section class="room">
+    <div><label>Receiver IP</label><strong id="ip">—</strong></div>
+    <div><label>Room code</label><strong id="code">—</strong> <button id="hide">Hide</button></div>
+    <div><label>Output · 48 kHz</label><strong id="output">—</strong></div>
+    <div><label for="target">Queue target</label><input id="target" type="number" min="2" max="80" disabled> ms</div>
+  </section>
+  <div class="title"><h2>Live mixer</h2><span id="count"></span><span id="mode">Master muted</span></div>
+  <div id="mixer"></div>
+  <template id="strip">
+    <article>
+      <h3></h3><small></small>
+      <div class="rack">
+        <div class="scale"><span>0</span><span>−12</span><span>−24</span><span>−36</span><span>−48</span></div>
+        <div class="meter"><div></div></div>
+        <input type="range" min="0" max="150">
+      </div>
+      <div class="values"><span></span><b></b></div>
+      <button disabled>Mute</button>
+      <footer></footer>
+    </article>
+  </template>
+  <details><summary>Audio &amp; network diagnostics</summary><p id="audio"></p><div id="stats"></div>
+  <p>PipeWire delay is an output estimate. It excludes microphone capture, Wi-Fi and downstream hardware delays.</p></details>
+</main>
+</body>
+</html>

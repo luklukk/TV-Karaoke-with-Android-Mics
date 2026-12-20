@@ -1,4 +1,5 @@
-"""Build a self-contained Debian archive of RoomMic and its launcher, without root."""
+"""Build portable and Debian archives of RoomMic and its browser panel."""
+
 import argparse
 import io
 from pathlib import Path
@@ -6,17 +7,17 @@ import tarfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 CONTROL = f"""Package: roommic
 Version: {VERSION}
 Architecture: amd64
 Section: sound
 Priority: optional
 Maintainer: RoomMic Development <roommic@localhost>
-Depends: libc6 (>= 2.38), libstdc++6, libpipewire-0.3-0t64, libssl3t64, python3, python3-pyqt6, pipewire
-Recommends: avahi-utils
+Depends: libc6 (>= 2.38), libstdc++6, libpipewire-0.3-0t64, libssl3t64, python3, pipewire
+Suggests: avahi-utils
 Description: RoomMic wireless microphone mixer
- Four-channel local network audio receiver for PipeWire with a Qt control panel.
+ Four-channel local network audio receiver for PipeWire with a browser control panel.
 """
 
 
@@ -45,12 +46,29 @@ def main():
     engine = args.binary.read_bytes()
     if engine[:6] != b"\x7fELF\x02\x01" or engine[18:20] != b"\x3e\x00":
         parser.error("This package requires an x86-64 Linux receiver executable")
+    runtime = {
+        name: ((HERE / name).read_bytes(), 0o644)
+        for name in ("index.html", "mixer.js", "mixer.css", "web.py", "roommic.svg")
+    }
+    runtime["roommic-linux"] = (engine, 0o755)
+    portable = ROOT / "build" / f"roommic-web-{VERSION}-amd64.tar.gz"
+    portable.parent.mkdir(exist_ok=True)
+    portable.write_bytes(bundle({"roommic-web/" + k: v for k, v in runtime.items()}))
+    print(portable)
     files = {
-        "usr/lib/roommic/roommic-linux": (engine, 0o755),
-        "usr/lib/roommic/gui.py": ((HERE / "gui.py").read_bytes(), 0o644),
-        "usr/bin/roommic-gui": (b'#!/bin/sh\nexec /usr/bin/python3 /usr/lib/roommic/gui.py "$@"\n', 0o755),
-        "usr/share/applications/roommic.desktop": ((HERE / "roommic.desktop").read_bytes(), 0o644),
-        "usr/share/icons/hicolor/scalable/apps/roommic.svg": ((HERE / "roommic.svg").read_bytes(), 0o644),
+        **{"usr/lib/roommic/" + k: v for k, v in runtime.items()},
+        "usr/bin/roommic-gui": (
+            b'#!/bin/sh\nexec /usr/bin/python3 /usr/lib/roommic/web.py --open "$@"\n',
+            0o755,
+        ),
+        "usr/share/applications/roommic.desktop": (
+            (HERE / "roommic.desktop").read_bytes(),
+            0o644,
+        ),
+        "usr/share/icons/hicolor/scalable/apps/roommic.svg": (
+            (HERE / "roommic.svg").read_bytes(),
+            0o644,
+        ),
     }
     output = ROOT / "build" / f"roommic_{VERSION}_amd64.deb"
     output.parent.mkdir(exist_ok=True)
