@@ -16,14 +16,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Ubuntu build and virtual display packages
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libpipewire-0.3-dev libssl-dev xvfb xauth xdotool imagemagick
-      - uses: actions/cache@v4
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libpipewire-0.3-dev libssl-dev xvfb xauth xdotool imagemagick pipewire-bin pipewire
+      - uses: actions/cache@v5
         with:
           path: |
             ~/.cargo/registry
@@ -32,18 +32,21 @@ jobs:
           restore-keys: tauri-noble-${{ hashFiles('linux/tauri/Cargo.toml') }}-
       - name: Compile and package
         run: bash linux/desktop.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: desktop
           path: |
             linux/tauri/Cargo.lock
             build/roommic-tauri*
+      - name: Check the packaged receiver with isolated PipeWire
+        run: xvfb-run -a bash linux/desktop-audio-test.sh
       - name: Test Rust commands and mixer UI
+        if: success() || failure()
         run: |
           cargo test --manifest-path linux/tauri/Cargo.toml --release --locked
           xvfb-run -a -s "-screen 0 1280x900x24" bash linux/desktop-test.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: display

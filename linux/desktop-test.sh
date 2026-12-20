@@ -18,6 +18,16 @@ sleep 8
 import -window root build/mixer.png
 cat build/test/commands
 grep -q heartbeat build/test/commands
+# Fixed virtual screen and 1160 x 800 window. The sidecar is a silent fixture.
+xdotool mousemove 1020 654 click 1
+sleep 1
+grep -qx u build/test/commands
 xdotool key Escape
 sleep 1
 grep -qx m build/test/commands
+xdotool mousemove 1070 385 click 1
+sleep 1
+grep -Eq '^v (7[0-9]|8[0-9]|9[0-9])$' build/test/commands
+xdotool mousemove 875 37 click 1
+sleep 1
+grep -qx q build/test/commands

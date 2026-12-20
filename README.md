@@ -83,7 +83,47 @@ The singer found this configuration probably usable during a short voice test. T
 
 Use a Linux PC on wired Ethernet with direct analog 3.5 mm or USB DAC output into the amplifier (bypassing TV HDMI audio latency). PipeWire mixes RoomMic's low-latency stream alongside browser audio (such as KaraFun Web in Chromium/Chrome) on the same output without audio-focus conflicts. Supports up to 4 simultaneous singers with reordering, per-channel gain/mute, live queue target tuning, and optional Avahi DNS-SD discovery (`_roommic._udp`).
 
-### Browser mixer (recommended)
+### Standalone Tauri mixer for the NUC
+
+Download the [Ubuntu 24.04 x86-64 desktop release](https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/tag/linux-v0.4.0). Use one of the following builds. Quit the previous RoomMic receiver with `q` and Enter, or close its mixer first. The new application owns its receiver.
+
+**Desktop installer.** Run this in the download folder on the NUC. The first command previews package changes. The installer replaces an older `roommic` Debian package if present.
+
+```sh
+apt -s install --no-install-recommends ./roommic-tauri_0.4.0_amd64.deb
+sudo apt install --no-install-recommends ./roommic-tauri_0.4.0_amd64.deb
+```
+
+Open **RoomMic** from the NUC's desktop applications menu or run `roommic` in a graphical terminal as the logged-in audio user. Install from SSH if desired. Opening the window requires a graphical desktop session.
+
+**Portable build.** If the Ubuntu GTK 3, WebKitGTK 4.1, PipeWire and OpenSSL 3 runtimes are already available, extract the following archive without sudo. Keep both executables together in a trusted directory.
+
+```sh
+tar -xzf roommic-tauri-0.4.0-amd64.tar.gz
+./roommic-tauri/roommic
+```
+
+The portable build uses the same system libraries as the installer. If a library is missing, use the installer to resolve dependencies. Both contain the interface, Rust host and native C++ receiver. No separate browser, HTTP listener, Python, Qt, Node, Rust compiler or development headers are required to run the desktop build. The app uses the system WebKit view to display bundled HTML. Neither Tauri nor JavaScript processes microphone samples. RoomMic uses the LAN for mic audio and can run without internet access.
+
+**First run**
+
+1. Select the wired output in Ubuntu and keep the amplifier low. Check for **Receiver running**, the LAN IP, room code and **Master muted**. If the audio port is occupied, stop the old receiver and click **Start receiver**.
+2. Enter the displayed IP and code on the phone. Unmute the phone and check its input meter. Click **Unmute** under Master to hear it. Press **Esc** to mute output while the mixer has focus. Press **F11** to toggle fullscreen. Use the phone mute if another application has focus.
+3. Open diagnostics and confirm PipeWire is streaming. Watch callback size, jitter, gaps and empty counts. Begin with the default 12 ms queue target and lower it only after confirming stable playback. PipeWire delay excludes other parts of the acoustic path.
+4. Stop or close the mixer to end the room. Stop capture on the phone separately. Restarting creates a new code and restores muted defaults. The receiver also exits after four seconds without control messages.
+
+**Build from source on Ubuntu 24.04 amd64**
+
+A current stable Rust toolchain with Cargo and the following packages are needed only on the build machine. The GitHub Actions workflow also builds the two packages.
+
+```sh
+sudo apt install --no-install-recommends build-essential pkg-config libpipewire-0.3-dev libssl-dev libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+./linux/desktop.sh
+```
+
+Build outputs go to `build/`. The app loads `roommic-linux` beside its own executable. To test the assembled application, run the extracted portable build. The shared HTML assets are in `linux/ui/`. The Tauri entry point and command validation live in `linux/tauri/src/main.rs`.
+
+### Optional browser mixer
 
 ![RoomMic web mixer with simulated microphones](docs/web-mixer.png)
 
