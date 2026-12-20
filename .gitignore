@@ -1,0 +1,9 @@
+.tools/
+.gradle/
+.kotlin/
+.idea/
+local.properties
+build/
+.cxx/
+*.wav
+*.log

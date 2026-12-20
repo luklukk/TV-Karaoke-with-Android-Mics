@@ -1,0 +1,145 @@
+#include "queue.h"
+#include <aaudio/AAudio.h>
+#include <jni.h>
+#include <sstream>
+#include <time.h>
+
+struct Timing {
+    int64_t previous=0;
+    std::atomic<int> gap{0}, frames{0};
+    void tick(int n){
+        timespec t;
+        clock_gettime(CLOCK_MONOTONIC,&t);
+        int64_t now=t.tv_sec*1000000LL+t.tv_nsec/1000;
+        if(previous) gap=int(now-previous);
+        previous=now;
+        frames=n;
+    }
+};
+struct Engine {
+    AAudioStream *input=nullptr,*output=nullptr;
+    Queue queue[2];
+    Timing inTime,outTime;
+    int mode=0;
+    std::atomic<int> error{0}, target{480};
+    std::atomic<float> inputGain{1},master{0};
+    float ramp=0;
+
+    static void failed(AAudioStream*,void* p,aaudio_result_t code){
+        static_cast<Engine*>(p)->error=code;
+    }
+    static aaudio_data_callback_result_t capture(AAudioStream*,void* p,void* audio,int32_t n){
+        auto& e=*static_cast<Engine*>(p);
+        e.inTime.tick(n);
+        float scale=e.inputGain.load();
+        if(e.mode==1 && !e.master.load()) scale=0;
+        e.queue[0].push(static_cast<int16_t*>(audio),n,scale);
+        return AAUDIO_CALLBACK_RESULT_CONTINUE;
+    }
+    static aaudio_data_callback_result_t render(AAudioStream*,void* p,void* audio,int32_t n){
+        auto& e=*static_cast<Engine*>(p);
+        e.outTime.tick(n);
+        float* out=static_cast<float*>(audio);
+        std::fill_n(out,n,0.f);
+        for(int c=0;c<(e.mode==2?2:1);c++) e.queue[c].mix(out,n,e.target.load());
+        float goal=e.master.load();
+        for(int i=0;i<n;i++){
+            e.ramp+=std::clamp(goal-e.ramp,-0.004f,0.004f);
+            float x=out[i]*e.ramp;
+            out[i]=x/(1.f+std::abs(x)); // bounded, zero lookahead
+        }
+        return AAUDIO_CALLBACK_RESULT_CONTINUE;
+    }
+    int open(bool mic,int device,int preset,bool exclusive,int bursts){
+        AAudioStreamBuilder* b=nullptr;
+        int rc=AAudio_createStreamBuilder(&b);
+        if(rc<0) return rc;
+        AAudioStreamBuilder_setDirection(b,mic?AAUDIO_DIRECTION_INPUT:AAUDIO_DIRECTION_OUTPUT);
+        AAudioStreamBuilder_setDeviceId(b,device);
+        AAudioStreamBuilder_setFormat(b,mic?AAUDIO_FORMAT_PCM_I16:AAUDIO_FORMAT_PCM_FLOAT);
+        AAudioStreamBuilder_setChannelCount(b,1);
+        AAudioStreamBuilder_setSampleRate(b,48000);
+        AAudioStreamBuilder_setPerformanceMode(b,AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+        AAudioStreamBuilder_setSharingMode(b,exclusive?AAUDIO_SHARING_MODE_EXCLUSIVE:AAUDIO_SHARING_MODE_SHARED);
+        if(mic) AAudioStreamBuilder_setInputPreset(b,preset);
+        else AAudioStreamBuilder_setUsage(b,AAUDIO_USAGE_MEDIA);
+        AAudioStreamBuilder_setDataCallback(b,mic?capture:render,this);
+        AAudioStreamBuilder_setErrorCallback(b,failed,this);
+        auto& stream=mic?input:output;
+        rc=AAudioStreamBuilder_openStream(b,&stream);
+        AAudioStreamBuilder_delete(b);
+        if(rc<0) return exclusive?open(mic,device,preset,false,bursts):rc;
+        if(AAudioStream_getSampleRate(stream)!=48000 || AAudioStream_getChannelCount(stream)!=1)
+            return AAUDIO_ERROR_INVALID_FORMAT;
+        AAudioStream_setBufferSizeInFrames(stream,bursts*AAudioStream_getFramesPerBurst(stream));
+        return AAudioStream_requestStart(stream);
+    }
+    ~Engine(){
+        for(auto s:{input,output}) if(s){
+            AAudioStream_requestStop(s);
+            AAudioStream_close(s);
+        }
+    }
+};
+// Lifecycle serialized on main thread. Link worker exits before destruction.
+static Engine* engine=nullptr;
+#define API(name) extern "C" JNIEXPORT
+#define FN(name) Java_dev_roommic_Audio_##name
+API(start) jint FN(start)(JNIEnv*,jobject,jint mode,jint mic,jint sink,jint preset,jint bursts,jint target,jboolean exclusive){
+    auto e=engine=new Engine;
+    e->mode=mode;
+    e->target=target;
+    int rc=0;
+    if(mode!=1) rc=e->open(false,sink,preset,exclusive && mode==0,bursts);
+    if(rc>=0 && mode!=2) rc=e->open(true,mic,preset,exclusive,bursts);
+    return rc;
+}
+API(stop) void FN(stop)(JNIEnv*,jobject){delete engine;engine=nullptr;}
+API(control) void FN(control)(JNIEnv*,jobject,jfloat master,jfloat gain,jfloat a,jfloat b,jint target){
+    if(!engine)return;
+    engine->master=master;
+    engine->inputGain=gain;
+    engine->queue[0].level=a;
+    engine->queue[1].level=b;
+    engine->target=target;
+}
+API(pull) jint FN(pull)(JNIEnv* env,jobject,jshortArray arr){
+    int n=env->GetArrayLength(arr);
+    int16_t temp[480];
+    if(n>480 || !engine->queue[0].pop(temp,n))return 0;
+    env->SetShortArrayRegion(arr,0,n,temp);
+    return n;
+}
+API(push) void FN(push)(JNIEnv* env,jobject,jint channel,jshortArray arr){
+    int n=env->GetArrayLength(arr);
+    int16_t temp[480];
+    if(n>480 || unsigned(channel)>1)return;
+    env->GetShortArrayRegion(arr,0,n,temp);
+    engine->queue[channel].push(temp,n,1);
+}
+API(error) jint FN(error)(JNIEnv*,jobject){return engine?engine->error.load():0;}
+API(stats) jstring FN(stats)(JNIEnv* env,jobject,jintArray meters){
+    std::ostringstream s;
+    if(engine){
+        for(auto stream:{engine->input,engine->output}) if(stream){
+            bool in=stream==engine->input;
+            auto& t=in?engine->inTime:engine->outTime;
+            s<<(in?"IN ":"OUT ")<<AAudioStream_getSampleRate(stream)<<" Hz  device "<<AAudioStream_getDeviceId(stream)
+             <<(AAudioStream_getSharingMode(stream)?" shared":" exclusive")
+             <<(AAudioStream_getPerformanceMode(stream)==AAUDIO_PERFORMANCE_MODE_LOW_LATENCY?" low latency":" normal")
+             <<"\nbuffer "<<AAudioStream_getBufferSizeInFrames(stream)<<"/"<<AAudioStream_getBufferCapacityInFrames(stream)
+             <<" frames  burst "<<AAudioStream_getFramesPerBurst(stream)<<"  xruns "<<AAudioStream_getXRunCount(stream)
+             <<"\ncallback "<<t.frames.load()<<" frames  gap "<<t.gap.load()<<" us\n";
+        }
+        for(int i=0;i<(engine->mode==2?2:1);i++){
+            auto& q=engine->queue[i];
+            jint peak=q.peak.exchange(0);
+            env->SetIntArrayRegion(meters,i,1,&peak);
+            s<<"#"<<i+1<<" queue "<<q.depth()/48.f<<" ms  empty "<<q.starve.load()
+             <<"  full "<<q.overflow.load()<<"  skipped "<<q.skipped.load()<<" frames";
+            if(engine->mode!=1)s<<"  trim "<<q.correction.load()<<" ppm";
+            s<<"\n";
+        }
+    }
+    return env->NewStringUTF(s.str().c_str());
+}
