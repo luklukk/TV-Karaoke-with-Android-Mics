@@ -78,3 +78,38 @@ ROOMMIC_FRAMES=128 .tools/roommic-mac MAC_PRIVATE_IP 16 300
 ### First usable listening baseline
 
 The singer found this configuration probably usable during a short voice test. To reproduce it, use the 128-frame Mac command above with a 16 ms queue target and built-in speakers. Use one S25 Ultra in Send microphone mode with Voice Performance, exclusive capture, one burst, 5 ms packets and 150% input gain. The Mac master is 10%. Start with low speaker volume. Reduce input gain if louder vocals clip. Test a full song with KaraFun on the TV before changing any buffers. Actual acoustic latency is still unknown.
+
+## Linux PipeWire receiver (Ubuntu 24.04 NUC / mini-PC)
+
+Use a Linux PC on wired Ethernet with direct analog 3.5 mm or USB DAC output into the amplifier (bypassing TV HDMI audio latency). PipeWire mixes RoomMic's low-latency stream alongside browser audio (such as KaraFun Web in Chromium/Chrome) on the same output without audio-focus conflicts. Supports up to 4 simultaneous singers with reordering, per-channel gain/mute, live queue target tuning, and optional Avahi DNS-SD discovery (`_roommic._udp`).
+
+Install build dependencies on Ubuntu 24.04 and build:
+
+```sh
+sudo apt update
+sudo apt install -y g++ pkg-config libpipewire-0.3-dev libssl-dev avahi-utils
+linux/build.sh
+```
+
+If Ubuntu's firewall (`ufw`) is active, allow RoomMic's UDP port on your LAN:
+
+```sh
+sudo ufw allow 41748/udp
+```
+
+Select your analog 3.5 mm or USB DAC output in Ubuntu Sound settings (or list PipeWire sinks with `pactl list short sinks` and pass `--sink <node.name>`), then run:
+
+```sh
+.tools/roommic-linux --quantum 128 --target 12 --master 25
+```
+
+1. By default the receiver auto-detects the private LAN IPv4 (preferring Ethernet over Wi-Fi), binds UDP `41748`, generates a fresh 128-bit room key, advertises `_roommic._udp` via Avahi, and starts **muted**. Pass `--bind <LAN_IP>` to choose a specific interface, or `--quantum 64` once 128 frames is verified glitch-free.
+2. On the phone, open **Send microphone**, tap **Find receiver** (or enter the displayed LAN IP), paste/type the 32-hex key, choose `Voice performance`, exclusive capture, 1 burst, and 5 ms packets (or try 2.5 ms on Ethernet), then start muted and confirm receipts appear.
+3. Turn amplifier volume down, unmute the phone, then enter `u` + Return on the NUC to unmute master output. Interactive commands: `u`/`m` (master unmute/mute), `v <0-100>` (master %), `c <1-4> <0-150|m|u>` (singer channel gain/mute), `t <2-80>` (live queue target ms), `s` (status), `k` (reprint key), `q` (quit).
+4. Host unit tests for the shared multi-channel receiver core:
+
+```sh
+clang++ -std=c++20 -O2 -Wall -Wextra -I/opt/homebrew/opt/openssl@3/include tools/linux_core_test.cpp -L/opt/homebrew/opt/openssl@3/lib -lcrypto -o /tmp/roommic-linux-core-test && /tmp/roommic-linux-core-test
+# On Ubuntu/Linux:
+g++ -std=c++20 -O2 -Wall -Wextra tools/linux_core_test.cpp -lcrypto -o /tmp/roommic-linux-core-test && /tmp/roommic-linux-core-test
+```

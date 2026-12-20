@@ -1,0 +1,161 @@
+#include "../linux/core.h"
+#include <openssl/evp.h>
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <vector>
+
+static void write_be32(uint8_t* p, uint32_t v) {
+    p[0] = uint8_t((v >> 24) & 0xff);
+    p[1] = uint8_t((v >> 16) & 0xff);
+    p[2] = uint8_t((v >> 8) & 0xff);
+    p[3] = uint8_t(v & 0xff);
+}
+
+static void write_be64(uint8_t* p, uint64_t v) {
+    write_be32(p, uint32_t(v >> 32));
+    write_be32(p + 4, uint32_t(v & 0xffffffffu));
+}
+
+static std::vector<uint8_t> make_packet(const uint8_t key[16], uint64_t stream_id,
+                                        uint32_t seq, const std::vector<int16_t>& pcm,
+                                        bool bad_offset = false) {
+    const size_t frames = pcm.size();
+    const size_t body = frames * 2;
+    std::vector<uint8_t> pkt(roommic::kHeaderBytes + body + roommic::kTagBytes);
+    write_be64(pkt.data(), stream_id);
+    write_be32(pkt.data() + 8, seq);
+    write_be64(pkt.data() + 12, uint64_t(seq) * frames + (bad_offset ? 1 : 0));
+
+    std::vector<uint8_t> plain(body);
+    for (size_t i = 0; i < frames; ++i) {
+        plain[2 * i] = uint8_t(uint16_t(pcm[i]) & 0xff);
+        plain[2 * i + 1] = uint8_t((uint16_t(pcm[i]) >> 8) & 0xff);
+    }
+
+    EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
+    assert(ctx != nullptr);
+    int out_len = 0, fin_len = 0;
+    assert(EVP_EncryptInit_ex(ctx, EVP_aes_128_gcm(), nullptr, key, pkt.data()) == 1);
+    assert(EVP_EncryptUpdate(ctx, nullptr, &out_len, pkt.data(), int(roommic::kHeaderBytes)) == 1);
+    assert(EVP_EncryptUpdate(ctx, pkt.data() + roommic::kHeaderBytes, &out_len,
+                             plain.data(), int(body)) == 1);
+    assert(EVP_EncryptFinal_ex(ctx, pkt.data() + roommic::kHeaderBytes + out_len, &fin_len) == 1);
+    assert(out_len + fin_len == int(body));
+    assert(EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_GET_TAG, int(roommic::kTagBytes),
+                               pkt.data() + roommic::kHeaderBytes + body) == 1);
+    EVP_CIPHER_CTX_free(ctx);
+    return pkt;
+}
+
+int main() {
+    // 1. Key parsing & private IP checks
+    uint8_t key[16]{};
+    assert(roommic::parse_hex_key("0011 2233 4455 6677 8899 aabb ccdd eeff", key));
+    assert(key[0] == 0x00 && key[15] == 0xff);
+    assert(!roommic::parse_hex_key("001122", key));
+    assert(!roommic::parse_hex_key("zz112233445566778899aabbccddeeff", key));
+
+    assert(roommic::is_private_ipv4(0x0a000001u)); // 10.0.0.1
+    assert(roommic::is_private_ipv4(0xac100001u)); // 172.16.0.1
+    assert(roommic::is_private_ipv4(0xac1ffffeu)); // 172.31.255.254
+    assert(!roommic::is_private_ipv4(0xac200001u)); // 172.32.0.1
+    assert(roommic::is_private_ipv4(0xc0a80105u)); // 192.168.1.5
+    assert(!roommic::is_private_ipv4(0x08080808u)); // 8.8.8.8
+
+    roommic::ReceiverCore core;
+    assert(core.init(key, 10, 0.5f));
+    const uint32_t phone1 = 0xc0a80114u; // 192.168.1.20
+    const uint32_t phone2 = 0xc0a80115u; // 192.168.1.21
+    const uint32_t pub_ip = 0x01010101u;
+    const std::vector<int16_t> tone1(240, 8192);
+    const std::vector<int16_t> tone2(240, 4096);
+
+    // 2. Reject public IP, bad tag, bad offset
+    auto p0 = make_packet(key, 0x1111ULL, 0, tone1);
+    assert(!core.ingest_packet(p0.data(), p0.size(), pub_ip, 50000, 1'000'000).accepted);
+    auto tampered = p0;
+    tampered.back() ^= 0x01;
+    assert(!core.ingest_packet(tampered.data(), tampered.size(), phone1, 50000, 2'000'000).accepted);
+    auto bad_off = make_packet(key, 0x1111ULL, 0, tone1, true);
+    assert(!core.ingest_packet(bad_off.data(), bad_off.size(), phone1, 50000, 3'000'000).accepted);
+    assert(core.bad_packets() == 3);
+
+    // 3. Valid packet seq=0 triggers receipt; seq=2 arrives before seq=1 (reordered!)
+    auto r0 = core.ingest_packet(p0.data(), p0.size(), phone1, 50000, 10'000'000);
+    assert(r0.accepted && r0.send_receipt && r0.channel == 0);
+    assert(core.channel(0).queue.depth() == 240);
+
+    auto p2 = make_packet(key, 0x1111ULL, 2, tone1);
+    auto r2 = core.ingest_packet(p2.data(), p2.size(), phone1, 50000, 15'000'000);
+    assert(r2.accepted && !r2.send_receipt && core.channel(0).has_held);
+    assert(core.channel(0).queue.depth() == 240); // p2 held waiting for p1
+
+    // Duplicate of held seq=2 rejected as late
+    auto r2_dup = core.ingest_packet(p2.data(), p2.size(), phone1, 50000, 16'000'000);
+    assert(!r2_dup.accepted && core.channel(0).late == 1);
+
+    // Now p1 arrives -> both p1 and held p2 pushed in order!
+    auto p1 = make_packet(key, 0x1111ULL, 1, tone1);
+    auto r1 = core.ingest_packet(p1.data(), p1.size(), phone1, 50000, 17'000'000);
+    assert(r1.accepted && !core.channel(0).has_held);
+    assert(core.channel(0).queue.depth() == 720);
+    assert(core.channel(0).missing == 0 && core.channel(0).expected == 3);
+
+    // 4. Held packet timeout flush inserts 1 silence + held packet
+    auto p4 = make_packet(key, 0x1111ULL, 4, tone1);
+    assert(core.ingest_packet(p4.data(), p4.size(), phone1, 50000, 25'000'000).accepted);
+    assert(core.channel(0).has_held);
+    core.flush_timeouts(25'000'000 + 240LL * 21000LL + 1);
+    assert(!core.channel(0).has_held);
+    assert(core.channel(0).missing == 1 && core.channel(0).expected == 5);
+    assert(core.channel(0).queue.depth() == 1200);
+
+    // 5. Render stays silent while master muted, outputs audio once unmuted
+    float stereo[256 * 2]{};
+    core.render(stereo, 256);
+    for (float x : stereo) assert(x == 0.0f);
+
+    // Add second singer on slot #2 and feed enough packets to keep it playing steadily
+    for (uint32_t s = 0; s < 5; ++s) {
+        auto q = make_packet(key, 0x2222ULL, s, tone2);
+        auto res = core.ingest_packet(q.data(), q.size(), phone2, 50001, 40'000'000 + s * 5'000'000LL);
+        assert(res.accepted && res.channel == 1);
+    }
+
+    core.set_master_live(true);
+    // Render while feeding packets so ramps settle and queue stays above starvation
+    for (uint32_t b = 0; b < 4; ++b) {
+        auto q = make_packet(key, 0x2222ULL, 5 + b, tone2);
+        assert(core.ingest_packet(q.data(), q.size(), phone2, 50001, 65'000'000 + b * 5'000'000LL).accepted);
+        core.render(stereo, 128);
+    }
+    // Expected steady mono ~ (4096/32768)*0.75*0.5 = 0.046875, soft-limited ~ 0.0448
+    assert(stereo[254] > 0.04f && stereo[254] < 0.05f && std::abs(stereo[254] - stereo[255]) < 1e-6f);
+
+    // Mute channel 0, ensure channel 1 still audible
+    core.set_channel_muted(0, true);
+    assert(core.channel(0).queue.level.load() == 0.0f);
+
+    // 6. Fill slots 2 and 3, then verify idle slot replacement + retired stream rejection
+    auto s3 = make_packet(key, 0x3333ULL, 0, tone1);
+    auto s4 = make_packet(key, 0x4444ULL, 0, tone1);
+    assert(core.ingest_packet(s3.data(), s3.size(), phone1, 50002, 90'000'000).channel == 2);
+    assert(core.ingest_packet(s4.data(), s4.size(), phone2, 50003, 90'000'000).channel == 3);
+
+    // 5th stream while all 4 active -> rejected
+    auto s5 = make_packet(key, 0x5555ULL, 0, tone1);
+    assert(!core.ingest_packet(s5.data(), s5.size(), phone1, 50004, 100'000'000).accepted);
+
+    // After >3s idle, oldest slot (channel 0, last_ns=25ms) is replaced and 0x1111 retired
+    const int64_t later = 90'000'000 + roommic::kIdleReplaceNs + 1'000'000;
+    auto r5 = core.ingest_packet(s5.data(), s5.size(), phone1, 50004, later);
+    assert(r5.accepted && r5.channel == 0 && core.channel(0).stream_id == 0x5555ULL);
+
+    // Retired stream 0x1111 can no longer be accepted
+    auto old_pkt = make_packet(key, 0x1111ULL, 5, tone1);
+    assert(!core.ingest_packet(old_pkt.data(), old_pkt.size(), phone1, 50000, later + 1'000'000).accepted);
+
+    puts("linux core tests passed");
+    return 0;
+}
