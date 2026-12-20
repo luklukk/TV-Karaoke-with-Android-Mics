@@ -103,8 +103,8 @@ Select your analog 3.5 mm or USB DAC output in Ubuntu Sound settings (or list Pi
 .tools/roommic-linux --quantum 128 --target 12 --master 25
 ```
 
-1. By default the receiver auto-detects the private LAN IPv4 (preferring Ethernet over Wi-Fi), binds UDP `41748`, generates a fresh 128-bit room key, advertises `_roommic._udp` via Avahi, and starts **muted**. Pass `--bind <LAN_IP>` to choose a specific interface, or `--quantum 64` once 128 frames is verified glitch-free.
-2. On the phone, open **Send microphone**, tap **Find receiver** (or enter the displayed LAN IP), paste/type the 32-hex key, choose `Voice performance`, exclusive capture, 1 burst, and 5 ms packets (or try 2.5 ms on Ethernet), then start muted and confirm receipts appear.
+1. By default the receiver auto-detects the private LAN IPv4 (preferring Ethernet over Wi-Fi), binds UDP `41748`, generates a fresh 6-character room code (e.g. `K7P-4M9`, stretched via PBKDF2-HMAC-SHA256 to a 128-bit AES-GCM key; legacy 32-hex keys also work via `--key`), advertises `_roommic._udp` via Avahi, and starts **muted**. Pass `--bind <LAN_IP>` to choose a specific interface, or `--quantum 64` once 128 frames is verified glitch-free.
+2. On the phone, RoomMic opens directly to **Send microphone**. Tap **Find receiver on LAN** (or enter the displayed LAN IP), type the 6-character room code (dashes/case ignored), choose `Voice performance`, exclusive capture, 1 burst, and 5 ms packets (or try 2.5 ms on Ethernet), then start muted and confirm receipts appear.
 3. Turn amplifier volume down, unmute the phone, then enter `u` + Return on the NUC to unmute master output. Interactive commands: `u`/`m` (master unmute/mute), `v <0-100>` (master %), `c <1-4> <0-150|m|u>` (singer channel gain/mute), `t <2-80>` (live queue target ms), `s` (status), `k` (reprint key), `q` (quit).
 4. Host unit tests for the shared multi-channel receiver core:
 

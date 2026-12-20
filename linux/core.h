@@ -1,12 +1,14 @@
 #pragma once
 #include "../app/src/main/cpp/queue.h"
 #include <openssl/evp.h>
+#include <openssl/rand.h>
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <string>
 
 namespace roommic {
 
@@ -38,6 +40,10 @@ inline uint64_t read_be64(const uint8_t* p) {
     return (uint64_t(read_be32(p)) << 32) | uint64_t(read_be32(p + 4));
 }
 
+inline constexpr char kCodeAlphabet[33] = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+inline constexpr char kKeySalt[] = "roommic-v1";
+inline constexpr int kKeyIterations = 10000;
+
 inline bool parse_hex_key(const char* hex, uint8_t out[16]) {
     size_t n = 0;
     uint8_t hi = 0;
@@ -59,6 +65,45 @@ inline bool parse_hex_key(const char* hex, uint8_t out[16]) {
         }
     }
     return n == 16 && !have_hi;
+}
+
+// Accepts either a legacy 32-hex key (raw 128-bit) or a short 4-20 char room code
+// (spaces/dashes ignored, case-insensitive) stretched via PBKDF2-HMAC-SHA256.
+inline bool derive_room_key(const char* input, uint8_t out[16]) {
+    if (!input) return false;
+    std::string clean;
+    clean.reserve(32);
+    bool all_hex = true;
+    for (const char* p = input; *p; ++p) {
+        const unsigned char ch = static_cast<unsigned char>(*p);
+        if (ch == ' ' || ch == '-' || ch == ':' || ch == '\t' || ch == '\r' || ch == '\n') continue;
+        char c = char(ch);
+        if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
+        const bool is_digit = (c >= '0' && c <= '9');
+        const bool is_upper = (c >= 'A' && c <= 'Z');
+        if (!is_digit && !is_upper) return false;
+        if (!is_digit && !(c >= 'A' && c <= 'F')) all_hex = false;
+        clean.push_back(c);
+        if (clean.size() > 32) return false;
+    }
+    if (clean.size() == 32 && all_hex) {
+        return parse_hex_key(clean.c_str(), out);
+    }
+    if (clean.size() < 4 || clean.size() > 20) return false;
+    return PKCS5_PBKDF2_HMAC(
+               clean.data(), int(clean.size()),
+               reinterpret_cast<const unsigned char*>(kKeySalt), int(sizeof(kKeySalt) - 1),
+               kKeyIterations, EVP_sha256(), 16, out) == 1;
+}
+
+inline bool generate_room_code(std::string& out) {
+    uint8_t rnd[6]{};
+    if (RAND_bytes(rnd, sizeof(rnd)) != 1) return false;
+    out.resize(7);
+    for (int i = 0; i < 3; ++i) out[size_t(i)] = kCodeAlphabet[rnd[i] & 31];
+    out[3] = '-';
+    for (int i = 0; i < 3; ++i) out[size_t(4 + i)] = kCodeAlphabet[rnd[3 + i] & 31];
+    return true;
 }
 
 struct ChannelSlot {

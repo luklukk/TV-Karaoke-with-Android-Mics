@@ -6,6 +6,7 @@ import java.nio.*
 import java.security.SecureRandom
 import java.util.concurrent.locks.LockSupport
 import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.*
 
 internal const val PORT=41748
@@ -24,11 +25,39 @@ fun privateAddress(host:String):InetAddress {
         .also{require(it.isSiteLocalAddress && octets.last().toInt() !in listOf(0,255)){"Use a private LAN host"}}
 }
 
+private const val CODE_ALPHABET="23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+private val KEY_SALT="roommic-v1".toByteArray(Charsets.UTF_8)
+private const val KEY_ITERATIONS=10000
+
 fun roomKey()=ByteArray(16).also{SecureRandom().nextBytes(it)}.joinToString(""){"%02x".format(it)}
+
+fun roomCode():String {
+    val rnd=ByteArray(6).also{SecureRandom().nextBytes(it)}
+    val chars=CharArray(6){CODE_ALPHABET[rnd[it].toInt() and 31]}
+    return "${chars[0]}${chars[1]}${chars[2]}-${chars[3]}${chars[4]}${chars[5]}"
+}
+
+fun normalizeRoomSecret(raw:String)=raw.replace(Regex("[\\s\\-:]+"),"").uppercase()
+
+fun isValidRoomSecret(secret:String):Boolean {
+    val clean=normalizeRoomSecret(secret)
+    if(clean.length==32 && clean.all{it in '0'..'9' || it in 'A'..'F'}) return true
+    return clean.length in 4..20 && clean.all{it in '0'..'9' || it in 'A'..'Z'}
+}
+
+fun deriveRoomKey(secret:String):ByteArray {
+    val clean=normalizeRoomSecret(secret)
+    if(clean.length==32 && clean.all{it in '0'..'9' || it in 'A'..'F'}){
+        return clean.chunked(2).map{it.toInt(16).toByte()}.toByteArray()
+    }
+    require(clean.length in 4..20 && clean.all{it in '0'..'9' || it in 'A'..'Z'}){"Enter the room code (e.g. K7P-4M9)"}
+    val spec=PBEKeySpec(clean.toCharArray(),KEY_SALT,KEY_ITERATIONS,128)
+    return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+}
 
 // All header integers are big endian. Only the PCM body is little endian.
 class Link(private val cfg:Config, private val capture:(ShortArray)->Int=Audio::pull):Thread("RoomMic-UDP") {
-    private val key=SecretKeySpec(cfg.key.chunked(2).map{it.toInt(16).toByte()}.toByteArray(),"AES")
+    private val key=SecretKeySpec(deriveRoomKey(cfg.key),"AES")
     private val transport=java.nio.channels.DatagramChannel.open()
     private val socket=transport.socket()
     private val cipher=Cipher.getInstance("AES/GCM/NoPadding")

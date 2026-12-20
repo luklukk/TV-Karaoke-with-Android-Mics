@@ -49,12 +49,26 @@ static std::vector<uint8_t> make_packet(const uint8_t key[16], uint64_t stream_i
 }
 
 int main() {
-    // 1. Key parsing & private IP checks
+    // 1. Key parsing, short room code PBKDF2 derivation & private IP checks
     uint8_t key[16]{};
     assert(roommic::parse_hex_key("0011 2233 4455 6677 8899 aabb ccdd eeff", key));
     assert(key[0] == 0x00 && key[15] == 0xff);
     assert(!roommic::parse_hex_key("001122", key));
     assert(!roommic::parse_hex_key("zz112233445566778899aabbccddeeff", key));
+
+    uint8_t derived[16]{}, expected_derived[16]{};
+    // Cross-platform vector: PBKDF2-HMAC-SHA256("K7P4M9", "roommic-v1", 10000, 16)
+    assert(roommic::parse_hex_key("80788700481293f59b30a0bdbf324491", expected_derived));
+    assert(roommic::derive_room_key("k7p-4m9", derived));
+    assert(std::memcmp(derived, expected_derived, 16) == 0);
+    assert(roommic::derive_room_key(" K7P 4M9 ", derived));
+    assert(std::memcmp(derived, expected_derived, 16) == 0);
+    assert(!roommic::derive_room_key("ABC", derived)); // too short
+    assert(!roommic::derive_room_key("BAD!CODE", derived)); // invalid char
+    std::string gen_code;
+    assert(roommic::generate_room_code(gen_code));
+    assert(gen_code.size() == 7 && gen_code[3] == '-');
+    assert(roommic::derive_room_key(gen_code.c_str(), derived));
 
     assert(roommic::is_private_ipv4(0x0a000001u)); // 10.0.0.1
     assert(roommic::is_private_ipv4(0xac100001u)); // 172.16.0.1

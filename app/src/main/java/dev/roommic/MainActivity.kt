@@ -44,7 +44,7 @@ class MainActivity:Activity(){
                 else finish()
             }
         }
-        mode=if(tv)2 else 0
+        mode=if(tv)2 else 1
         draw()
     }
     override fun onResume(){super.onResume();handler.post(tick)}
@@ -137,7 +137,9 @@ class MainActivity:Activity(){
                 Session.message=if(found==null)"Enter receiver IP manually" else "Verify address on receiver"
             }
         }
-        val key=if(mode==1)field("Room key · 32 hex digits",secret)else null
+        val key=if(mode==1)field("Room code (e.g. K7P-4M9)",secret).apply{
+            inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        } else null
         val profiles=listOf("Minimum","Balanced","Maximum stability","Custom")
         val profile=if(mode==0)select("Latency profile",profiles,1)
             else select("Latency profile",profiles+"S25 + onn · one burst",4)
@@ -169,8 +171,8 @@ class MainActivity:Activity(){
                 if(mode==1){
                     host=ip!!.text.toString().trim()
                     privateAddress(host)
-                    secret=key!!.text.toString().replace(" ","").trim()
-                    require(secret.matches(Regex("[a-fA-F0-9]{32}"))){"Check the 32-digit room key"}
+                    secret=normalizeRoomSecret(key!!.text.toString())
+                    require(isValidRoomSecret(secret)){"Enter the room code (e.g. K7P-4M9)"}
                 }
                 val profileIndex=profile.selectedItemPosition
                 val device=devices.getOrNull((sink?.selectedItemPosition?:0)-1)?.id?:0
@@ -178,7 +180,7 @@ class MainActivity:Activity(){
                     listOf(1,2,4,bursts.progress,1)[profileIndex],
                     48*listOf(1,if(mode==0)4 else 8,32,depth?.progress?:8,16)[profileIndex],
                     listOf(48,96,120,240,480)[packet?.selectedItemPosition?:2],
-                    exclusive?.isChecked==true,host,if(mode==2)roomKey()else secret)
+                    exclusive?.isChecked==true,host,if(mode==2)roomCode()else secret)
                 Session.message="Starting…"
                 startForegroundService(Intent(this,Session::class.java))
             }catch(e:Exception){
@@ -201,8 +203,9 @@ class MainActivity:Activity(){
         val net=label("")
         if(m==2){
             val addresses=localAddresses().joinToString()
-            val code=label("IPv4  $addresses\n"+s.config.key.chunked(4).joinToString(" "),20)
-            button("Show / hide room key"){code.visibility=if(code.visibility==View.VISIBLE)View.GONE else View.VISIBLE}
+            val formatted=if(s.config.key.length==32)s.config.key.chunked(4).joinToString(" ") else s.config.key
+            val code=label("IPv4  $addresses\nRoom code  $formatted",20)
+            button("Show / hide room code"){code.visibility=if(code.visibility==View.VISIBLE)View.GONE else View.VISIBLE}
         }
         val peaks=IntArray(2)
         val levels=mutableListOf<TextView>()

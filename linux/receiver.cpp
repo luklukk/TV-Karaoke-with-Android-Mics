@@ -284,20 +284,13 @@ void stop_mdns_advertisement(pid_t pid) {
     waitpid(pid, nullptr, 0);
 }
 
-void print_key(const std::string& ip, const std::string& iface, const uint8_t key[16]) {
-    printf("LAN IP  : %s%s%s (UDP %u)\n",
+void print_key(const std::string& ip, const std::string& iface, const std::string& room_code) {
+    printf("LAN IP   : %s%s%s (UDP %u)\n",
            ip.c_str(),
            iface.empty() ? "" : " on ",
            iface.c_str(),
            unsigned(roommic::kPort));
-    printf("Room key: ");
-    for (int i = 0; i < 16; ++i) {
-        printf("%02x", key[i]);
-        if (i % 2 == 1 && i < 15) putchar(' ');
-    }
-    printf("  (compact: ");
-    for (int i = 0; i < 16; ++i) printf("%02x", key[i]);
-    printf(")\n");
+    printf("Room code: %s\n", room_code.c_str());
 }
 
 void print_help() {
@@ -320,7 +313,7 @@ void print_usage(const char* argv0) {
            "  --quantum <fr>    PipeWire requested quantum at 48 kHz: 64, 96, 128, 256, 512 (default: 128)\n"
            "  --sink <name>     PipeWire target sink node.name (default: system default sink)\n"
            "  --master <pct>    Initial unmuted master level %%, 1..100 (default: 25; starts muted)\n"
-           "  --key <32-hex>    Use explicit 128-bit hex room key (default: fresh random key)\n"
+           "  --key <code>      Use explicit room code (4-20 chars, e.g. K7P-4M9) or 32-hex key (default: random 6-char code)\n"
            "  --seconds <sec>   Auto-stop after N seconds (default: 0 = run until quit)\n"
            "  --no-mdns         Disable Avahi _roommic._udp service advertisement\n"
            "  --quiet           Suppress 1 Hz periodic status lines (use 's' for snapshots)\n"
@@ -469,13 +462,15 @@ int main(int argc, char** argv) {
     }
 
     uint8_t key[16]{};
-    if (!explicit_key.empty()) {
-        if (!roommic::parse_hex_key(explicit_key.c_str(), key)) {
-            fprintf(stderr, "--key must be 32 hex characters\n");
+    std::string room_code = explicit_key;
+    if (room_code.empty()) {
+        if (!roommic::generate_room_code(room_code)) {
+            fprintf(stderr, "Failed to generate random room code\n");
             return 1;
         }
-    } else if (RAND_bytes(key, sizeof(key)) != 1) {
-        fprintf(stderr, "Failed to generate random room key\n");
+    }
+    if (!roommic::derive_room_key(room_code.c_str(), key)) {
+        fprintf(stderr, "--key must be a 4-20 char room code (e.g. K7P-4M9) or 32 hex characters\n");
         return 1;
     }
 
@@ -537,7 +532,7 @@ int main(int argc, char** argv) {
     if (!sink_name.empty()) {
         printf("Sink    : %s\n", sink_name.c_str());
     }
-    print_key(display_ip, detected_iface, key);
+    print_key(display_ip, detected_iface, room_code);
     if (use_mdns) {
         if (mdns_pid > 0) {
             puts("mDNS    : advertising _roommic._udp (Find receiver in phone app)");
@@ -631,7 +626,7 @@ int main(int argc, char** argv) {
                 } else if (cmd == 's' || cmd == 'S') {
                     print_status(double(monotonic_ns() - start_ns) / 1e9, core, audio, monotonic_ns());
                 } else if (cmd == 'k' || cmd == 'K') {
-                    print_key(display_ip, detected_iface, key);
+                    print_key(display_ip, detected_iface, room_code);
                 } else if (cmd == 'h' || cmd == 'H' || cmd == '?') {
                     print_help();
                 } else {
