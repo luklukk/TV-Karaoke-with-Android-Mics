@@ -8,3 +8,6 @@ build/
 *.wav
 *.log
 __pycache__/
+
+/linux/tauri/target/
+/linux/tauri/gen/

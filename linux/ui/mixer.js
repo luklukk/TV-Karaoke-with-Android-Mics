@@ -1,8 +1,9 @@
 "use strict";
 const $ = selector => document.querySelector(selector);
-const key = location.hash.slice(1) || sessionStorage.roommic;
+const native = window.__TAURI__?.core;
+const key = native ? null : location.hash.slice(1) || sessionStorage.roommic;
 if (key) sessionStorage.roommic = key;
-history.replaceState(null, "", "/");
+if (!native) history.replaceState(null, "", "/");
 const headers = {"X-RoomMic": key || ""};
 let session, connection, roomCode, hidden = false;
 const notice = $("#notice");
@@ -22,6 +23,10 @@ async function command(text, name = text) {
     while (pending.size && session) {
       const [id, body] = pending.entries().next().value;
       pending.delete(id);
+      if (native) {
+        await native.invoke("control", {line:body});
+        continue;
+      }
       const response = await fetch("/control", {
         method:"POST", body, headers:{...headers, "X-Session":session},
         signal:AbortSignal.timeout(1500)
@@ -110,11 +115,51 @@ function reveal() {
   $("#code").textContent = !roomCode ? "—" : hidden ? "•••-•••" : roomCode;
   $("#hide").textContent = hidden ? "Show" : "Hide";
 }
+function receive(msg) {
+  if (msg.error) throw Error(msg.error);
+  if (msg.session) session = msg.session;
+  if (msg.code) {
+    roomCode = msg.code;
+    reveal();
+    $("#ip").textContent = msg.ip;
+    $("#audio").dataset.request = msg.quantum + " frames requested";
+  }
+  if (msg.channels) {
+    render(msg);
+    run.disabled = false;
+    run.textContent = "Stop receiver";
+  }
+  if (native && msg.channels) {
+    const title = msg.live ? "RoomMic · Live" : "RoomMic · Muted";
+    if (document.title !== title) document.title = title;
+  }
+}
+
+async function desktopStream() {
+  const events = new native.Channel();
+  let finish;
+  const ended = new Promise(resolve => { finish = resolve; });
+  events.onmessage = msg => {
+    if (msg.ended) finish(msg);
+    else receive(msg);
+  };
+  await native.invoke("start", {events});
+  session = "desktop";
+  const beat = setInterval(() => native.invoke("control", {line:"heartbeat"}).catch(() => clearInterval(beat)), 1000);
+  try {
+    const result = await ended;
+    if (result.error) throw Error(result.error);
+  } finally {
+    clearInterval(beat);
+  }
+}
+
 async function start() {
   notice.hidden = true;
   connection = new AbortController();
   run.disabled = true;
   try {
+    if (native) return await desktopStream();
     const response = await fetch("/stream", {method:"POST", headers, signal:connection.signal});
     if (response.status === 409) throw Error("Another mixer tab is open. Close it, then try again.");
     if (response.status === 403) throw Error("Open the full private link printed by the launcher.");
@@ -129,29 +174,19 @@ async function start() {
       buffer = lines.pop();
       for (const line of lines) {
         const msg = JSON.parse(line);
-        if (msg.error) throw Error(msg.error);
-        if (msg.session) session = msg.session;
-        if (msg.code) {
-          roomCode = msg.code;
-          reveal();
-          $("#ip").textContent = msg.ip;
-          $("#audio").dataset.request = msg.quantum + " frames requested";
-        }
-        if (msg.channels) {
-          render(msg);
-          run.disabled = false;
-          run.textContent = "Stop receiver";
-        }
+        receive(msg);
       }
     }
     if (!run.disabled) throw Error("Receiver disconnected. Check the terminal before restarting.");
   } catch (e) {
     if (e.name !== "AbortError") {
+      if (!(e instanceof Error)) e = new Error(String(e));
       notice.textContent = e.message.includes("Address already in use") ?
         "Audio port busy. Stop the terminal receiver with q and Enter, then try again." : e.message;
       notice.hidden = false;
     }
   } finally {
+    if (native) document.title = "RoomMic · Stopped";
     connection.abort();
     connection = session = roomCode = null;
     pending.clear();
@@ -175,5 +210,13 @@ target.onchange = () => {
   if (target.value && target.checkValidity()) command("t " + target.value, "target");
   target.blur();
 };
+if (native) {
+  document.addEventListener("keydown", e => {
+    if (e.key === "F11") {
+      e.preventDefault();
+      native.invoke("fullscreen");
+    }
+  });
+}
 render(null);
 start();

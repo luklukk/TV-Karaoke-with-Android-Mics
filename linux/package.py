@@ -47,9 +47,10 @@ def main():
     if engine[:6] != b"\x7fELF\x02\x01" or engine[18:20] != b"\x3e\x00":
         parser.error("This package requires an x86-64 Linux receiver executable")
     runtime = {
-        name: ((HERE / name).read_bytes(), 0o644)
-        for name in ("index.html", "mixer.js", "mixer.css", "web.py", "roommic.svg")
+        "ui/" + name: ((HERE / "ui" / name).read_bytes(), 0o644)
+        for name in ("index.html", "mixer.js", "mixer.css", "roommic.svg")
     }
+    runtime["web.py"] = ((HERE / "web.py").read_bytes(), 0o644)
     runtime["roommic-linux"] = (engine, 0o755)
     portable = ROOT / "build" / f"roommic-web-{VERSION}-amd64.tar.gz"
     portable.parent.mkdir(exist_ok=True)
@@ -66,7 +67,7 @@ def main():
             0o644,
         ),
         "usr/share/icons/hicolor/scalable/apps/roommic.svg": (
-            (HERE / "roommic.svg").read_bytes(),
+            (HERE / "ui/roommic.svg").read_bytes(),
             0o644,
         ),
     }

@@ -96,7 +96,7 @@ class Panel(BaseHTTPRequestHandler):
             return self.send_error(404)
         name, mime = files[self.path]
         self.headers_for(mime)
-        self.wfile.write((HERE / name).read_bytes())
+        self.wfile.write((HERE / "ui" / name).read_bytes())
 
     def do_POST(self):
         s = self.server
