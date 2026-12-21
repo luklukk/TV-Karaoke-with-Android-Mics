@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -59,6 +60,23 @@ def summarize(graph):
     return {"outputs": outputs, "message": message}
 
 
+def parse_graph(raw):
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        # Older pw-dump versions can emit malformed metadata. Decode only
+        # top-level nodes and links, leaving unrelated objects untouched.
+        text = raw.decode()
+        decoder = json.JSONDecoder()
+        return [
+            decoder.raw_decode(text, match.start(1))[0]
+            for match in re.finditer(
+                r'(?m)^  (\{(?=\s*"id":\s*\d+,\s*"type":\s*"PipeWire:Interface:(?:Node|Link)"))',
+                text,
+            )
+        ]
+
+
 def read_routes():
     try:
         raw = subprocess.check_output(
@@ -66,7 +84,7 @@ def read_routes():
             stderr=None if __name__ == "__main__" else subprocess.DEVNULL,
             timeout=3,
         )
-        return summarize(json.loads(raw))
+        return summarize(parse_graph(raw))
     except (
         OSError,
         ValueError,

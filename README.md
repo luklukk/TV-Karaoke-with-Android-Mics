@@ -79,31 +79,29 @@ ROOMMIC_FRAMES=128 .tools/roommic-mac MAC_PRIVATE_IP 16 300
 
 The singer found this configuration probably usable during a short voice test. To reproduce it, use the 128-frame Mac command above with a 16 ms queue target and built-in speakers. Use one S25 Ultra in Send microphone mode with Voice Performance, exclusive capture, one burst, 5 ms packets and 150% input gain. The Mac master is 10%. Start with low speaker volume. Reduce input gain if louder vocals clip. Test a full song with KaraFun on the TV before changing any buffers. Actual acoustic latency is still unknown.
 
-## Linux Docker receiver with direct ALSA
+## Linux Docker receiver with shared PipeWire audio
 
-Use this on a Linux host with Docker Engine and Compose v2. A lightweight HTTPS launcher waits for **Start room**. Only an active room opens the ALSA playback device exclusively. **End room** releases the audio hardware, stops discovery and disconnects guests. Losing the last host tab mutes on disconnect and ends the room after a 10-second grace period. The browser mixer, encrypted audio, four channels and timed mute on browser loss are shared with the desktop receiver. The container needs no desktop, PipeWire, WirePlumber, SSH session or Docker socket. Building needs internet access. Playback works offline.
-
-### Start on the NUC
-
-Run from the repository root as the regular Docker user. Verify `aplay -l` shows analog output at card 0 (PCH), device 0. Stop speaker-test first and keep the amp low. Build before stopping the old receiver. If migrating from RoomMic's user service, stop its timer as well to avoid conflicts. Check which units were previously enabled before disabling them.
+RoomMic and Chromium can play to the same host output through PipeWire. Run these commands on the Linux host **as the user who runs Chromium**, from the source checkout. End any existing direct ALSA room first.
 
 ```sh
 git pull --ff-only
-docker compose version
-linux/docker/roommic build
-# Only for an existing systemd installation
 export XDG_RUNTIME_DIR=/run/user/$(id -u)
-systemctl --user is-enabled roommic-lan.service roommic-update.timer
-systemctl --user disable --now roommic-update.timer roommic-lan.service
-# Replace the example with the NUC's private IPv4 address, or omit ROOMMIC_IP for auto
-ROOMMIC_IP=192.168.1.25 linux/docker/roommic up --no-build
+systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service
+wpctl status
+# Confirm a real analog sink is available. Substitute your own private address.
+ROOMMIC_IP=192.168.1.25 ROOMMIC_TARGET=10 linux/docker/roommic up
+linux/docker/roommic audio
 ```
 
-For an offline deployment, download the amd64 artifact from the [Docker ALSA workflow](https://github.com/luklukk/TV-Karaoke-with-Android-Mics/actions/workflows/docker.yml), unzip the whole archive and run `sh roommic up` in the extracted directory. The download includes the image, [standalone Compose file](linux/docker/compose.yaml), launcher and [portable setup guide](linux/docker/README.md). The source checkout uses the same definition with a build section added at the root.
+Use the [shared audio setup guide](linux/docker/README.md) for host requirements, Dummy Output troubleshooting, download instructions and backend selection. The launcher mounts the user's PipeWire socket and keeps the existing Docker identity volume. It never claims the hardware directly in shared mode. No host audio settings are changed. If the user audio service replaces the socket, repeat the same command with `up --no-build` to remount it.
 
-The helper looks up the numeric audio group, starts the container detached and prints a **private** HTTPS link and SHA-256 certificate fingerprint. Verify the fingerprint in the browser. The old service's bookmark does not control the container. Use `linux/docker/roommic link` to retrieve the new one. Keep the link and its fragment private. The named Docker volume stores the token and TLS key. Docker starts the container after reboot when the daemon is enabled, unless you explicitly stop it.
+Open the private host link and verify its fingerprint. Play a backing track in Chromium **on the Linux host**. Start a room on the mixer and press **Check outputs**. Verify both streams use the same actual analog output. Start at low volume. Join via Mic QR or Android LAN discovery and check that muting Master silences only microphones. **End room** releases RoomMic playback, stops discovery and disconnects guests. Losing the last host tab mutes on disconnect and ends the room after ten seconds. Launching a graphical session and controlling KaraFun on HDMI remain separate tasks.
 
-Use a trusted LAN, allow TCP 41749 and UDP 41747–41748 only from that LAN, and avoid port forwarding. The container uses host networking. Tap **Start room**. Use Mic QR for browser microphones or Android LAN discovery. Manual IP and room code also work. Avahi is disabled. Keep the browser open. Check for **ALSA · streaming**, select a 12 ms queue, verify Master starts muted at 25%, and unmute only when ready. Start with quiet generated chirps and check both meters and the physical speaker. Mute after testing.
+The [Docker workflow](https://github.com/luklukk/TV-Karaoke-with-Android-Mics/actions/workflows/docker.yml) packages the image, both Compose definitions, launcher and instructions. Unzip the complete amd64 download and run `sh roommic up`. The [default Compose file](linux/docker/compose.yaml) uses PipeWire. The service remains local during normal use. Keep TCP 41749 and UDP 41747–41748 private to your trusted LAN.
+
+### Optional exclusive ALSA mode
+
+Use `ROOMMIC_AUDIO=alsa linux/docker/roommic up` only for a dedicated device. This bypasses shared audio and will conflict with a browser using the same hardware. The remaining hardware-specific controls apply only in this mode.
 
 ### Live ALSA buffer controls
 
@@ -118,7 +116,7 @@ For latency tests, keep master volume low and hold phone position, packet size a
 * Defaults are `ROOMMIC_SINK=hw:0,0`, `ROOMMIC_CONTROL=/dev/snd/controlC0`, `ROOMMIC_PCM=/dev/snd/pcmC0D0p`, `ROOMMIC_PERIOD=128` and `ROOMMIC_TARGET=12` ms. Set overrides on each `up` or export them in the shell. For another card, change all three device settings together. The helper expects both device nodes to share a non-root group. Only control and playback nodes are mapped into the non-root container.
 * The backend requires 48 kHz interleaved stereo S16_LE. It asks for three periods and displays negotiated period and buffer sizes, xruns and a sampled ALSA delay after a write. The delay excludes capture, transport and downstream analog stages. Compare 128, 96 and 64 frames with repeated acoustic tests. Try 256 or 512 if xruns increase. No automatic fallback to a dummy sink.
 * Use `linux/docker/roommic status` and `linux/docker/roommic logs`. For a busy device, inspect `fuser -v /dev/snd/pcmC0D0p` on the host. Release the conflicting player. For silence, check the host analog mixer mute, jack and amp. No host sound settings are changed. A busy or missing card prevents startup.
-* **Restart service** in the mixer restarts the container via Docker's restart policy. The link survives and the launcher returns to idle. The next room starts muted with a new code. **Check for updates** compares the build commit with GitHub main on demand. To deploy changes run `git pull --ff-only` then repeat `linux/docker/roommic up` with the same settings and **omit** `--no-build` to rebuild. Host systemd auto-updates do not manage Docker. The Docker ALSA receiver workflow also saves a tested amd64 image archive for 14 days.
+* **Restart service** in the mixer restarts the container via Docker's restart policy. The link survives and the launcher returns to idle. The next room starts muted with a new code. **Check for updates** compares the build commit with GitHub main on demand. To deploy changes run `git pull --ff-only` then repeat `linux/docker/roommic up` with the same settings and **omit** `--no-build` to rebuild. Host systemd auto-updates do not manage Docker. The Docker audio receiver workflow also saves a tested amd64 image archive for 14 days.
 * To roll back, run `linux/docker/roommic down` and re-enable the units you previously used with `systemctl --user enable --now roommic-lan.service roommic-update.timer`. The container identity volume is retained.
 
 ## Linux PipeWire receiver (Ubuntu 24.04 NUC / mini-PC)

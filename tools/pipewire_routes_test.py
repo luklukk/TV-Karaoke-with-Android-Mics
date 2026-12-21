@@ -1,10 +1,11 @@
 """Classify host audio graph snapshots without exposing track titles."""
 
+import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "linux/docker"))
-from routes import summarize
+from routes import parse_graph, summarize
 
 
 def node(i, name, kind="Audio/Sink"):
@@ -23,6 +24,7 @@ def node(i, name, kind="Audio/Sink"):
 
 def link(a, b, state="active"):
     return {
+        "id": 100 + a + b,
         "type": "PipeWire:Interface:Link",
         "info": {"output-node-id": a, "input-node-id": b, "state": state},
     }
@@ -38,6 +40,8 @@ graph = [
     link(4, 1),
     link(4, 1),
 ]
+broken = json.dumps(graph + [{"id": 99, "type": "Metadata"}], indent=2).replace('"Metadata"', '"Metadata",')
+assert parse_graph(broken.encode()) == graph
 assert "Dummy Output" in summarize(graph + [link(5, 3)])["message"]
 assert "Different outputs" in summarize(graph + [link(5, 2)])["message"]
 assert "share an active" not in summarize(graph + [link(5, 1, "paused")])["message"]

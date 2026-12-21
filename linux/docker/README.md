@@ -1,36 +1,52 @@
-# RoomMic on a shared Linux host
+# RoomMic shared audio for Linux
 
-This package runs on 64-bit x86 Linux with Docker Engine and the Compose v2 plugin. No desktop login, automatic login, Chromium installation or Docker socket inside the container is needed. The private HTTPS launcher stays reachable. Audio playback and UDP discovery start only when a host starts a room.
+RoomMic uses the same host PipeWire server as the browser. The default container gets the native PipeWire socket only, without /dev/snd, the Docker socket, the login session directory or display access. Use a trusted image because the PipeWire socket permits audio graph access. The private HTTPS launcher stays reachable. **Start room** opens a shared playback stream. **End room** releases it without changing the host default output, browser volume or running players. Losing the last host tab mutes the room on disconnect and releases it after ten seconds.
 
-## First launch
+## Prepare the host once
 
-Unzip the complete download into one directory. Keep the image archive, `compose.yaml` and `roommic` script together. Run as a user with Docker access.
-
-```sh
-docker compose version
-sh roommic up
-```
-
-The helper checks the device nodes, supplies the numeric group ID, loads the included image locally and prints a private HTTPS link with its certificate fingerprint. If the image was already loaded, use `sh roommic up --no-build`. The default ALSA playback device is card 0, device 0. Verify the analog output with `aplay -l` on the host if available. To select a different device, set all corresponding values before launching. For example, for card 1 and device 0 on a multi-interface host:
+Use Docker Engine and Compose v2 on Linux. The download targets x86-64. Sign in as the **same non-root user who runs Chromium** on the host. Run these commands in that user's shell, including over SSH. Desktop Linux normally already runs the user audio services. On Ubuntu 24.04, if missing, the packages are `pipewire`, `pipewire-pulse` and `wireplumber`. Check existing audio services before changing a shared server.
 
 ```sh
-export ROOMMIC_IP=192.168.1.25
-export ROOMMIC_CONTROL=/dev/snd/controlC1
-export ROOMMIC_PCM=/dev/snd/pcmC1D0p
-export ROOMMIC_SINK=hw:1,0
-sh roommic up
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service
+wpctl status
 ```
 
-Use your own private IP or leave it unset for automatic selection. Set `ROOMMIC_PERIOD` and `ROOMMIC_TARGET` before launch to customize the default period in frames and base queue in milliseconds. Defaults are 128 and 12. The configured values survive container restarts. Supply the same overrides when recreating the container.
+Select the physical stereo output that feeds the amplifier. If needed, use `wpctl set-default ID` with the numeric **sink** ID from the Audio section, then start the players. An existing browser stream may need to be moved in the host sound settings. HDMI can carry the picture while analog output carries both audio streams. Do not set the default to an HDMI sink for an amp connected to the headphone jack.
 
-For manual Compose administration, load the image with `docker load -i roommic-alsa-amd64.tar.gz`, export `AUDIO_GID` equal to the numeric group of the playback and control nodes, then run `docker compose up -d`. The Compose project is named `roommic`. Stop any other RoomMic installation using the same ports before updating.
+**Only Dummy Output?** Stop any direct hardware test or existing ALSA room. Check `aplay -l`, `id`, `ls -l /dev/snd` and `journalctl --user -u wireplumber -n 40 --no-pager`. A working direct ALSA test does not demonstrate access by the user audio service. A local graphical login can grant device access that a headless SSH account lacks. For a deliberate headless setup the user manager must run and have sound-device permissions even when logged out. Lingering alone does not grant device access. RoomMic changes no host permissions. Do not continue with a dummy sink if you expect audible output.
 
-## Host a session
+## Start the receiver
 
-1. Verify the certificate fingerprint, then bookmark the private link on a host phone or laptop. Keep the full link and its fragment private. Use `sh roommic link` to retrieve it. Keep TCP 41749 and UDP 41747–41748 on your trusted LAN only. Do not forward them to the internet.
-2. Tap **Start room**. Keep the host tab open. The master starts muted. Show guests **Mic QR** to join from a browser or use native Android discovery. Browser microphones require HTTPS and mic permission. A self-signed certificate may trigger warnings or prevent use on some phones.
-3. For lyrics and backing music, open KaraFun on a supported TV or streaming device. Enable its Remote Control feature and use its own session QR for song requests. The KaraFun link in RoomMic opens on the device where it is clicked. It cannot launch an HDMI browser on an unattended PC. Backing music uses the TV audio path unless you wire it separately. RoomMic audio works locally. KaraFun has its own connectivity and subscription requirements.
-4. Start at low volume, check the output, then unmute. **Mute all** stops audible mic output but keeps the device. **End room** disconnects all singers and closes the playback device. The last host disconnect triggers mute and a 10-second reconnect grace period. A sleeping phone browser may disconnect. Use End room for predictable shutdown.
-5. Verify other applications can play sound again. Direct ALSA remains exclusive during an active room. If the output is busy, close the other player and retry. If the launcher stays idle, check `sh roommic logs` for device errors.
+From an unpacked download, keep both Compose files, the image archive and launcher together. No source checkout or build is required.
 
-Use `sh roommic status` to inspect the container and `sh roommic down` to stop the launcher too. This keeps the identity volume. Do not remove the volume if you want to keep your private link.
+```sh
+sh roommic up
+sh roommic audio
+```
+
+From a source checkout run `linux/docker/roommic up` and `linux/docker/roommic audio`. The helper builds or loads the same dual-backend image. An existing Docker installation retains its identity volume. Recreating the service ends the current session. Set any overrides before running the helper, for example:
+
+```sh
+export ROOMMIC_IP=192.168.1.25   # optional private host address
+export ROOMMIC_PERIOD=128       # requested PipeWire quantum at 48 kHz
+export ROOMMIC_TARGET=10        # initial adaptive mic queue in ms
+```
+
+Use your actual address or leave it unset. Leave `ROOMMIC_SINK` unset to follow the host default. To request a particular PipeWire device, use its node name from `roommic audio`, never an ALSA hardware string. `ROOMMIC_SOCKET` can override the path to the user's native pipewire-0 socket. The helper runs the receiver as your non-root UID and GID. An isolated one-shot Compose job assigns the existing identity volume to that user. This job has no network, host socket or device access. A local policy that denies access may require additional host configuration. Do not make the socket world-writable. If the host replaces its socket or the launcher is missing after reboot, wait for the user audio server and rerun `up --no-build` with the same overrides. The helper recreates the mount.
+
+For manual Compose use, load `roommic-amd64.tar.gz` using `docker load -i`, set `ROOMMIC_SOCKET` to the absolute path of your socket and set `ROOMMIC_UID` and `ROOMMIC_GID` to the non-root user and group IDs from `id -u` and `id -g`. The defaults are both 1000. Run `docker compose up -d` from the download. The project name is `roommic`. No image registry is needed.
+
+## Test music and microphones
+
+1. Verify the printed certificate fingerprint and bookmark the **private** host link. Use `sh roommic link` to retrieve it. Do not share the link fragment. Keep TCP 41749 and UDP 41747–41748 private to the trusted LAN.
+2. Open KaraFun in Chromium **on the Linux host** and play a track at low volume. The mixer link opens on the device where you click it. This package does not launch a desktop, sign you in or control Chromium over SSH. On a headless machine the host needs a graphical session to show lyrics over HDMI.
+3. In the mixer tap **Start room**, then **Check outputs** during playback. Look for both **RoomMic** and **Browser** under the same analog sink. The check shows direct active PipeWire links. A browser may appear as Other playback. It cannot identify a particular song or prove audible sound. For split routes move both streams to the same output in the host's sound settings. `wpctl status` shows routing independently.
+4. Join using the Mic QR or native phone app. Browser microphones need trusted HTTPS and microphone permission. Keep the host tab open. Start with conservative levels, then unmute the phone and Master. Check for speech over the backing track. Mute Master and verify music continues. End the room and verify music still plays. Use KaraFun's Remote Control QR for song requests.
+5. PipeWire negotiates the actual graph quantum. Compare requested and actual frames in diagnostics. The observed delay excludes the capture, network and downstream audio chain. Shared output does not eliminate vocal latency.
+
+Use `sh roommic status` or `sh roommic logs` for diagnostics and `sh roommic down` to stop the launcher. The identity volume persists. In a checkout replace `sh roommic` with `linux/docker/roommic`.
+
+## Optional dedicated direct ALSA mode
+
+Only for microphone-only output. This mode holds the device exclusively while a room is active. Run `ROOMMIC_AUDIO=alsa sh roommic up` or `ROOMMIC_AUDIO=alsa linux/docker/roommic up`. The helper selects `compose.alsa.yaml` and maps playback and control nodes. Defaults are `ROOMMIC_SINK=hw:0,0`, `ROOMMIC_CONTROL=/dev/snd/controlC0` and `ROOMMIC_PCM=/dev/snd/pcmC0D0p`. Change all three together for other devices. Both nodes must share a non-root group. To return to shared mode, unset the ALSA overrides and run the default launcher. RoomMic never falls back to exclusive hardware access automatically.
