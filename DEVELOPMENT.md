@@ -1,5 +1,15 @@
 # Development log
 
+Use the [current setup guide](README.md) for installation. Older entries describe specific revisions and hardware trials. They may mention superseded settings and tools.
+
+## 2026-12-21 · Independent review and scope cleanup
+
+Shared PipeWire in Docker is the primary karaoke path. Native Linux desktop and CLI, the lightweight headless package, Android phone and TV modes and the browser guest remain supported. The Qt prototype, earlier package builder, Mac comparison receiver and outdated screenshots were retired. Their source remains in Git at `f7b7799`. Historical measurement data stays in the repository.
+
+Android 0.2 now exposes audio modes directly, gates unmute on a receiver reply and mutes on sustained loss. Linux builds 0.7.2 (unified) and 0.6.2 (LAN) reset channel state on singer replacement. Browser sessions prevent duplicate capture requests and release tracks on leave or lost connectivity. The host validates saved credentials and gives end-room commands priority. Version changes identify the source builds and do not publish a signed update.
+
+Local checks built the APK and instrumentation package, ran lint, exercised the C++ queue, probe, jitter and receiver tests, and verified browser lifecycle in Chrome with a fake mic. A new test covers a partial queue crossing a singer change. CI checks asynchronous ALSA startup across multiple reports while requiring muted output, zero xruns and positive callbacks. No new acoustic or physical-device measurements were taken.
+
 ## 2026-12-21 · Shared Docker playback
 
 Direct ALSA occupied the analog device and prevented concurrent browser audio. Docker now defaults to a native PipeWire playback stream through the host user's socket. The receiver runs as the socket owner. A separate one-shot job migrates the identity volume without access to the socket. Direct ALSA remains opt-in. The mixer checks direct active links on request, including split outputs and Dummy Output. The host retains routing control.

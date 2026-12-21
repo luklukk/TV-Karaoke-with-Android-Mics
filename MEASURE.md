@@ -8,7 +8,19 @@ The target interval starts at the phone mic and ends at the playback transducer.
 4. Inspect the waveforms in Audacity. Echoes, direct bleed, unequal recorder channel processing or clipping invalidate a trial. Correlation peaks estimate broadband alignment, not the earliest impulse onset. Scores are a heuristic. Calibrate channel skew using both recording mics together at equal distance, then subtract any reproducible offset. A single recorder mic hearing both a tap and replay can provide a rough cross-check if both arrivals are distinct. Measure the spacing manually and correct both air paths.
 5. Take at least 20 valid trials per condition. Report median, 95th percentile (nearest rank), range, rejected trials and reason. Keep raw data private. Include listener distance separately for perceived delay, about 2.9 ms/m beyond the speaker.
 
-## Test order
+## Shared Linux output
+
+Use the [Docker setup](linux/docker/README.md) and a real analog sink. Start with 128 requested frames, 12 ms adaptive queue, one native sender and 2 ms packets. Confirm that speech and music share the sink. Test master mute and ending a room while music continues. Pause music for timing trials. Use the two-channel procedure above. Record the speaker-to-measurement-mic distance, especially for ceiling speakers.
+
+Repeat with music playing for a listening and stability check. Compare one and two singers for ten minutes each. Check screen lock, a lost Wi-Fi connection and a fresh join. A disconnected sender must not resume live automatically after a sustained outage. Test browser mics separately because their transport and scheduling differ.
+
+| Route and software revision | Capture preset and packet ms | Requested / actual frames | Queue base / effective ms | Distance m | Valid / rejected | Median / p95 ms | Dropouts and notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| | | | | | | | |
+
+Change one variable at a time. Record queue gaps, skips, empty counts, clipping and observed audio separately. The automated virtual output test measures simultaneous playback and mute isolation only. Never apply a direct ALSA result to PipeWire.
+
+## Android comparison order
 
 * S25 Ultra local, wired or USB headphones. Start Balanced, compare input presets at matching distance on quiet singing and louder passages. Check waveform flat tops and meter clipping. Compare shared and exclusive requests, then reduce bursts one step at a time. Restore the last stable setting if glitches increase.
 * Hold the output chain fixed where possible. Compare another phone receiving with a wired output against its own local monitor. Record network RTT, gap rate, jitter and depth separately. Compare packet sizes, one and two singers, screen on/off, Wi-Fi interruption, reconnect, mute and permission changes. A difference between unlike devices includes their input/output differences.
@@ -36,7 +48,7 @@ This measures one output path, speaker-to-mic coupling and one capture/queue pat
 
 ## Two-device wireless screening
 
-Use ADB on a trusted test LAN. Build and install both debug APKs on the phone and TV per README. Keep both devices unlocked. The TV master stays muted. The synthetic mode uses a generated PCM value and no microphone. The muted mode starts phone capture with pre-granted mic permission and sends zeros through the standard packetizer. The test passes a temporary random key through ADB arguments. Use only for test streams.
+Use ADB on a trusted test LAN. Build and install both debug APKs on the phone and TV using the [Android guide](docs/android.md). Keep both devices unlocked. The TV master stays muted. The synthetic mode uses a generated PCM value and no microphone. The muted mode starts phone capture with pre-granted mic permission and sends zeros through the standard packetizer. The test passes a temporary random key through ADB arguments. Use only for test streams.
 
 ```sh
 export TV_SERIAL='replace-with-adb-tv-serial'
@@ -60,12 +72,3 @@ adb -s SERIAL shell am instrument -w -e class dev.roommic.OutputTest -e outputs 
 adb -s SERIAL logcat -d -v raw -s RoomMicOut:I > output.log
 python3 tools/output_report.py output.log
 ```
-
-For a silent comparison using the Mac, build mac/build.sh, install the current test and debug APKs on the phone and run these from the repository root. The phone generates 5 ms PCM packets. No microphone is opened. Remove the temporary dev.roommic.test packages after testing.
-
-```sh
-python3 mac/synthetic.py MAC_PRIVATE_IP PHONE_SERIAL 16 > mac.log
-python3 mac/report.py mac.log
-```
-
-A Core Audio host timestamp measures scheduled presentation relative to callback entry. AAudio's estimate projects its written cursor onto a hardware timestamp. These are different clocks and APIs with different endpoint semantics. Use each as a screening metric only. Compare acoustic trials before concluding how much delay is saved.
