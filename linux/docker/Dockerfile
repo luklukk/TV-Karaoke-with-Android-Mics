@@ -11,8 +11,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 libasou
     && install -d -m 700 -o 10001 -g 10001 /state
 WORKDIR /opt/roommic
 COPY --from=build /roommic-linux ./
-COPY linux/lan.py linux/daemon_state.py linux/manage.py linux/web.py linux/VERSION ./
-COPY linux/ui/index.html linux/ui/mixer.css linux/ui/mixer.js linux/ui/roommic.svg ui/
+COPY linux/lan.py linux/daemon_state.py linux/manage.py linux/mic_bridge.py linux/web.py linux/VERSION ./
+COPY linux/ui/index.html linux/ui/mixer.css linux/ui/mixer.js linux/ui/qr.js linux/ui/mic.html linux/ui/mic.css linux/ui/mic.js linux/ui/mic-worklet.js linux/ui/roommic.svg ui/
 ARG REVISION=unknown
 ENV HOME=/state PYTHONDONTWRITEBYTECODE=1 ROOMMIC_DOCKER=1 ROOMMIC_REVISION=$REVISION
 USER 10001:10001

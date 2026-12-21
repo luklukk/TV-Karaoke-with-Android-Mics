@@ -16,6 +16,7 @@ with zipfile.ZipFile(target, "a", compression=zipfile.ZIP_DEFLATED) as output:
     for file in (
         "lan.py",
         "web.py",
+        "mic_bridge.py",
         "local_panel.py",
         "daemon_state.py",
         "manage.py",
@@ -23,6 +24,11 @@ with zipfile.ZipFile(target, "a", compression=zipfile.ZIP_DEFLATED) as output:
         "ui/index.html",
         "ui/mixer.js",
         "ui/mixer.css",
+        "ui/qr.js",
+        "ui/mic.html",
+        "ui/mic.js",
+        "ui/mic.css",
+        "ui/mic-worklet.js",
         "ui/roommic.svg",
     ):
         output.write(src / file, file)

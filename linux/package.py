@@ -48,7 +48,17 @@ def main():
         parser.error("This package requires an x86-64 Linux receiver executable")
     runtime = {
         "ui/" + name: ((HERE / "ui" / name).read_bytes(), 0o644)
-        for name in ("index.html", "mixer.js", "mixer.css", "roommic.svg")
+        for name in (
+            "index.html",
+            "mixer.js",
+            "mixer.css",
+            "qr.js",
+            "mic.html",
+            "mic.js",
+            "mic.css",
+            "mic-worklet.js",
+            "roommic.svg",
+        )
     }
     runtime["web.py"] = ((HERE / "web.py").read_bytes(), 0o644)
     runtime["roommic-linux"] = (engine, 0o755)

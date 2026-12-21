@@ -284,6 +284,32 @@ function render(d) {
     (d.backend === "ALSA" ? d.buffer + " buffer frames · " + d.xruns + " xruns · " + delay + " ALSA delay" :
       delay + " PipeWire delay") + " · " + d.bad + " rejected packets" : "";
 }
+const qrBtn = $("#qrBtn");
+const qrDialog = $("#qrDialog");
+const qrCanvas = $("#qrCanvas");
+const qrCodeLabel = $("#qrCodeLabel");
+const qrUrl = $("#qrUrl");
+
+function updateQr() {
+  if (!roomCode || native) {
+    qrBtn.hidden = true;
+    return;
+  }
+  const url = `${location.origin}/mic#${encodeURIComponent(roomCode)}`;
+  qrBtn.hidden = false;
+  qrCodeLabel.textContent = roomCode;
+  qrUrl.textContent = url;
+  if (window.RoomMicQR) {
+    qrCanvas.replaceChildren(window.RoomMicQR.renderQrSvg(url));
+  }
+}
+
+qrBtn.onclick = () => {
+  updateQr();
+  qrDialog.showModal();
+};
+$("#closeQr").onclick = () => qrDialog.close();
+
 function reveal() {
   $("#code").textContent = !roomCode ? "—" : hidden ? "•••-•••" : roomCode;
   $("#hide").textContent = hidden ? "Show" : "Hide";
@@ -296,6 +322,7 @@ function receive(msg) {
     shared = Boolean(msg.shared);
     roomCode = msg.code;
     reveal();
+    updateQr();
     $("#ip").textContent = msg.ip;
     $("#audio").dataset.request = msg.quantum + " frames requested";
   }

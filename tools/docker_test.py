@@ -5,6 +5,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import socket
 import ssl
 import sys
 from urllib.parse import urlsplit
@@ -33,6 +34,11 @@ def request(path, body="", status=200):
 
 service = json.load(request("/service/status"))
 assert service["managed"] and service["channel"] == "docker"
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+    probe.settimeout(1.5)
+    probe.sendto(b"ROOMMIC?", (url.hostname, 41747))
+    reply, _ = probe.recvfrom(64)
+    assert reply == f"ROOMMIC!41748 {url.hostname}".encode(), reply
 stream = request("/stream")
 headers["X-Session"] = json.loads(stream.readline())["session"]
 info = json.loads(stream.readline())

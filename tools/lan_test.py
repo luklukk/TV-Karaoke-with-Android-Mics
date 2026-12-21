@@ -1,10 +1,13 @@
 """Shared HTTPS mixer tests with simulated phones. Listen only on loopback."""
 
+import base64
 import hashlib
 import http.client
 import json
 from pathlib import Path
+import socket
 import ssl
+import struct
 import sys
 from unittest.mock import patch
 import threading
@@ -108,6 +111,99 @@ try:
         until(d, live=0, target=12)
         assert server.room is not room
         send("/control", "u", third, 409)
+    # Verify built-in UDP LAN discovery responder (ignores bad payloads, replies with audio port + IP)
+    assert server.discovery and server.discovery.port > 0
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.settimeout(0.4)
+        probe.sendto(b"BAD?", ("127.0.0.1", server.discovery.port))
+        try:
+            probe.recvfrom(64)
+            raise AssertionError("Unexpected reply to invalid discovery payload")
+        except socket.timeout:
+            pass
+        probe.sendto(b"ROOMMIC?", ("127.0.0.1", server.discovery.port))
+        reply, _ = probe.recvfrom(64)
+        assert reply == b"ROOMMIC!41748 127.0.0.1", reply
+
+    # Verify browser mic static routes + WebSocket auth/RTT/audio bridge
+    for asset in ("/mic", "/mic.js", "/mic.css", "/mic-worklet.js", "/qr.js"):
+        conn = http.client.HTTPSConnection(
+            *server.server_address, timeout=4, context=ssl._create_unverified_context()
+        )
+        conn.request("GET", asset, headers={"Host": server.authority})
+        res = conn.getresponse()
+        assert res.status == 200 and len(res.read()) > 100, (asset, res.status)
+        conn.close()
+
+    def ws_connect(origin=None):
+        raw = socket.create_connection(server.server_address, timeout=4)
+        tls = ssl._create_unverified_context().wrap_socket(raw)
+        key_hdr = base64.b64encode(b"0123456789abcdef").decode()
+        req = (
+            "GET /mic-ws HTTP/1.1\r\n"
+            f"Host: {server.authority}\r\n"
+            f"Origin: {origin or server.origin}\r\n"
+            "Upgrade: websocket\r\n"
+            "Connection: Upgrade\r\n"
+            f"Sec-WebSocket-Key: {key_hdr}\r\n"
+            "Sec-WebSocket-Version: 13\r\n\r\n"
+        ).encode()
+        tls.sendall(req)
+        head = b""
+        while b"\r\n\r\n" not in head:
+            chunk = tls.recv(1024)
+            if not chunk:
+                break
+            head += chunk
+        return tls, head
+
+    def ws_client_send(tls, opcode, payload):
+        mask = b"\x37\xfa\x21\x3d"
+        n = len(payload)
+        if n < 126:
+            hdr = bytes([0x80 | opcode, 0x80 | n])
+        else:
+            hdr = struct.pack("!BBH", 0x80 | opcode, 0x80 | 126, n)
+        masked = bytes(b ^ mask[i & 3] for i, b in enumerate(payload))
+        tls.sendall(hdr + mask + masked)
+
+    def ws_client_recv(tls):
+        hdr = tls.recv(2)
+        op = hdr[0] & 0x0F
+        ln = hdr[1] & 0x7F
+        if ln == 126:
+            ln = struct.unpack("!H", tls.recv(2))[0]
+        data = b""
+        while len(data) < ln:
+            data += tls.recv(ln - len(data))
+        return op, data
+
+    # Reject cross-origin WebSocket upgrade
+    bad_tls, bad_head = ws_connect(origin="https://evil.invalid")
+    assert b"403" in bad_head, bad_head
+    bad_tls.close()
+
+    # Reject wrong room code
+    w1, h1 = ws_connect()
+    assert b"101 Switching Protocols" in h1, h1
+    ws_client_send(w1, 0x1, json.dumps({"code": "WRONG1"}).encode())
+    op, body = ws_client_recv(w1)
+    assert op == 0x1 and json.loads(body)["ok"] is False
+    w1.close()
+
+    # Accept real room code ("K7P-4M9" from panel fixture), echo RTT ping, forward PCM16
+    w2, h2 = ws_connect()
+    assert b"101 Switching Protocols" in h2, h2
+    ws_client_send(w2, 0x1, json.dumps({"code": "k7p 4m9"}).encode())
+    op, body = ws_client_recv(w2)
+    assert op == 0x1 and json.loads(body) == {"ok": True, "frames": 96, "rate": 48000}
+    ping = struct.pack("<d", 1234.5)
+    ws_client_send(w2, 0x2, ping)
+    op, pong = ws_client_recv(w2)
+    assert op == 0x2 and pong == ping
+    ws_client_send(w2, 0x2, b"\x00\x10" * 96)
+    ws_client_send(w2, 0x8, b"")
+    w2.close()
     print("Shared LAN HTTPS tests passed")
 finally:
     server.shutdown()

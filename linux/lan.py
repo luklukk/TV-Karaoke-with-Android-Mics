@@ -18,8 +18,12 @@ import threading
 import time
 
 from web import Panel, ENGINE
+import mic_bridge
 
 DOCKER = os.environ.get("ROOMMIC_DOCKER") == "1"
+AUDIO_PORT = 41748
+DISCOVERY_PORT = 41747
+DISCOVERY_PROBE = b"ROOMMIC?"
 
 PRIVATE = tuple(
     IPv4Network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
@@ -176,6 +180,11 @@ def docker_check():
 
 
 class RemotePanel(Panel):
+    def do_GET(self):
+        if self.path == "/mic-ws":
+            return mic_bridge.serve_mic_websocket(self, self.server, AUDIO_PORT)
+        return super().do_GET()
+
     def service_request(self):
         # Panel.do_POST has already checked the host, origin and private link.
         server = self.server
@@ -278,10 +287,69 @@ class RemotePanel(Panel):
             room.detach(session)
 
 
+class DiscoveryResponder:
+    """Reply to private-LAN UDP discovery probes without exposing secrets or needing Avahi."""
+
+    def __init__(self, host, port=DISCOVERY_PORT, audio_port=AUDIO_PORT):
+        self.host = host
+        self.reply = f"ROOMMIC!{audio_port} {host}".encode()
+        self.loopback_only = not private(host)
+        self.sock = None
+        self.stopped = threading.Event()
+        self.thread = None
+        bind_ip = "0.0.0.0" if private(host) else host
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind((bind_ip, port))
+            sock.settimeout(0.4)
+        except OSError:
+            sock.close()
+            return
+        self.sock = sock
+        self.port = sock.getsockname()[1]
+        self.thread = threading.Thread(target=self.serve, daemon=True)
+        self.thread.start()
+
+    def serve(self):
+        while not self.stopped.is_set() and self.sock:
+            try:
+                data, peer = self.sock.recvfrom(64)
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            if data != DISCOVERY_PROBE:
+                continue
+            peer_ip = peer[0]
+            if self.loopback_only:
+                if peer_ip != "127.0.0.1":
+                    continue
+            elif not private(peer_ip):
+                continue
+            try:
+                self.sock.sendto(self.reply, peer)
+            except OSError:
+                pass
+
+    def close(self):
+        self.stopped.set()
+        sock = self.sock
+        self.sock = None
+        if sock:
+            try:
+                sock.close()
+            except OSError:
+                pass
+        if self.thread:
+            self.thread.join(timeout=1.0)
+            self.thread = None
+
+
 class LanMixer(ThreadingHTTPServer):
     request_queue_size = 32
 
-    def __init__(self, host, port, command, context):
+    def __init__(self, host, port, command, context, discovery_port=DISCOVERY_PORT):
         self.context = context
         self.command = command
         self.key = secrets.token_urlsafe(24)
@@ -301,7 +369,13 @@ class LanMixer(ThreadingHTTPServer):
             self.channel = "docker"
             self.version = os.environ.get("ROOMMIC_REVISION", "unknown")[:12]
         self.slots = threading.BoundedSemaphore(32)
+        self.mic_slots = threading.BoundedSemaphore(4)
         super().__init__((host, port), RemotePanel)
+        self.discovery = (
+            DiscoveryResponder(host, 0 if port == 0 else discovery_port)
+            if discovery_port is not None
+            else None
+        )
         self.authority = (
             host if self.server_port == 443 else f"{host}:{self.server_port}"
         )
@@ -372,6 +446,8 @@ class LanMixer(ThreadingHTTPServer):
             self.stopping = True
             if self.room:
                 self.room.close()
+        if self.discovery:
+            self.discovery.close()
 
 
 def console(server):

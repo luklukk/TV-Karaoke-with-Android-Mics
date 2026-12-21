@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#090d18">
+<title>RoomMic · Stage Mic</title>
+<link rel="icon" href="/roommic.svg">
+<link rel="stylesheet" href="/mic.css">
+<script defer src="/mic.js"></script>
+</head>
+<body>
+<main class="stage">
+  <header class="brand">
+    <h1>RoomMic</h1>
+    <p class="sub">KARAOKE STAGE MIC</p>
+  </header>
+
+  <div id="pills" class="pills" hidden>
+    <span id="airPill" class="pill muted">● MUTED</span>
+    <span id="netPill" class="pill net">Connecting…</span>
+  </div>
+
+  <canvas id="micCanvas" width="520" height="600" role="button" tabindex="0" aria-label="Karaoke microphone toggle"></canvas>
+
+  <div id="themes" class="themes" role="group" aria-label="Microphone glow color"></div>
+
+  <p id="clipNote" class="clip" aria-live="polite"></p>
+  <p id="errorBox" class="error" role="alert" hidden></p>
+
+  <section id="joinCard" class="card">
+    <label for="codeInput">ROOM CODE</label>
+    <input id="codeInput" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="36" placeholder="K7P-4M9">
+    <button id="grabBtn" class="primary">Grab the Mic</button>
+    <p class="hint">Starts muted · tap the mic on stage when you’re ready to sing</p>
+  </section>
+
+  <section id="liveControls" class="controls" hidden>
+    <button id="toggleBtn" class="primary big">TAP TO SING</button>
+    <div class="stageActions">
+      <button id="settingsBtn" class="secondary" type="button" aria-expanded="false" aria-controls="micSettings">Mic settings</button>
+      <button id="leaveBtn" class="leave" type="button">Leave Stage</button>
+    </div>
+    <div id="micSettings" class="card compact" hidden>
+      <div class="sliderHead">
+        <label for="gainRange">MIC BOOST</label>
+        <span id="gainVal">100%</span>
+      </div>
+      <input id="gainRange" type="range" min="50" max="200" value="100">
+    </div>
+  </section>
+</main>
+</body>
+</html>

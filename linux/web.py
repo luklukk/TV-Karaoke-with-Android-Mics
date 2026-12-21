@@ -80,7 +80,7 @@ class Panel(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+            "default-src 'self'; connect-src 'self' wss: ws:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         )
         self.end_headers()
 
@@ -89,6 +89,11 @@ class Panel(BaseHTTPRequestHandler):
             "/": ("index.html", "text/html; charset=utf-8"),
             "/mixer.js": ("mixer.js", "text/javascript"),
             "/mixer.css": ("mixer.css", "text/css"),
+            "/qr.js": ("qr.js", "text/javascript"),
+            "/mic": ("mic.html", "text/html; charset=utf-8"),
+            "/mic.js": ("mic.js", "text/javascript"),
+            "/mic.css": ("mic.css", "text/css"),
+            "/mic-worklet.js": ("mic-worklet.js", "text/javascript"),
             "/roommic.svg": ("roommic.svg", "image/svg+xml"),
         }
         if self.headers.get("Host") != self.server.authority or self.path not in files:
