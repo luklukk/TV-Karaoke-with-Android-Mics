@@ -81,11 +81,11 @@ The singer found this configuration probably usable during a short voice test. T
 
 ## Linux PipeWire receiver (Ubuntu 24.04 NUC / mini-PC)
 
-### RoomMic 0.7.0 · one Linux executable
+### RoomMic 0.7.1 · one Linux executable
 
 The user confirmed that the phone connected, started a session and sent audio to the NUC with the preceding LAN build. Speaker playback, acoustic latency, the new unified build on that NUC and coexistence with KaraFun still need a physical check.
 
-[Download the Ubuntu 24.04 amd64 installer](https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/download/roommic-v0.7.0/roommic_0.7.0_amd64.deb) or the [single executable](https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/download/roommic-v0.7.0/roommic-0.7.0-linux-amd64). The installer adds a desktop entry, service units and compatibility links to the same executable. It retains the `roommic-lan` package name to upgrade 0.6.0 and replaces prior RoomMic GTK/WebKit desktop and Qt/browser packages. Review apt's proposed changes before accepting. Use the regular PipeWire account for all app commands.
+[Download the Ubuntu 24.04 amd64 installer](https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/download/roommic-v0.7.1/roommic_0.7.1_amd64.deb) or the [single executable](https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/download/roommic-v0.7.1/roommic-0.7.1-linux-amd64). The installer adds a desktop entry, service units and compatibility links to the same executable. It retains the `roommic-lan` package name to upgrade 0.6.0 and replaces prior RoomMic GTK/WebKit desktop and Qt/browser packages. Review apt's proposed changes before accepting. Use the regular PipeWire account for all app commands.
 
 | Command | Behavior |
 | --- | --- |
@@ -102,10 +102,10 @@ The user confirmed that the phone connected, started a session and sent audio to
 Stop phone capture and close the old GUI. Run the following over SSH. This one-time apt upgrade is necessary for the system libraries and desktop entry. The old LAN-only update channel will not silently install desktop dependencies.
 
 ```sh
-wget https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/download/roommic-v0.7.0/roommic_0.7.0_amd64.deb
-apt -s install --no-install-recommends ./roommic_0.7.0_amd64.deb
+wget https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/download/roommic-v0.7.1/roommic_0.7.1_amd64.deb
+apt -s install --no-install-recommends ./roommic_0.7.1_amd64.deb
 systemctl --user stop roommic-lan
-sudo apt install --no-install-recommends ./roommic_0.7.0_amd64.deb
+sudo apt install --no-install-recommends ./roommic_0.7.1_amd64.deb
 systemctl --user daemon-reload
 systemctl --user start roommic-lan
 roommic service link
@@ -120,20 +120,20 @@ Install the .deb with the apt command above. Open RoomMic from the applications 
 **Portable executable**
 
 ```sh
-chmod +x roommic-0.7.0-linux-amd64
-./roommic-0.7.0-linux-amd64 --help
-./roommic-0.7.0-linux-amd64 lan
+chmod +x roommic-0.7.1-linux-amd64
+./roommic-0.7.1-linux-amd64 --help
+./roommic-0.7.1-linux-amd64 lan
 ```
 
-The portable file has all RoomMic code and assets inside it. All modes dynamically link the Ubuntu GTK 3, WebKitGTK 4.1, PipeWire and OpenSSL runtimes. LAN control and service management use Ubuntu's Python 3.12 standard library, iproute2 and OpenSSL. No Node, npm, pip, Electron or Qt is required. Use the installer for systemd integration. For a minimal headless machine without WebKitGTK the [separate 0.6.0 release](https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/tag/lan-v0.6.0) remains available.
+The portable file has all RoomMic code and assets inside it. All modes dynamically link the Ubuntu GTK 3, WebKitGTK 4.1, PipeWire and OpenSSL runtimes. LAN control and service management use Ubuntu's Python 3.12 standard library, iproute2 and OpenSSL. No Node, npm, pip, Electron or Qt is required. Use the installer for systemd integration. For a minimal headless machine without WebKitGTK the [separate 0.6.1 release](https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/tag/lan-v0.6.1) remains available.
 
 ### Boot service and automatic LAN updates
 
 Use the Ubuntu 24.04 amd64 **Debian package** for this setup. The portable executable alone does not install systemd units. Stop the old terminal receiver or Tauri mixer first. SSH into the NUC as the regular account that owns PipeWire. Avoid a root shell.
 
 ```sh
-wget https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/download/roommic-v0.7.0/roommic_0.7.0_amd64.deb
-sudo apt install --no-install-recommends ./roommic_0.7.0_amd64.deb
+wget https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/download/roommic-v0.7.1/roommic_0.7.1_amd64.deb
+sudo apt install --no-install-recommends ./roommic_0.7.1_amd64.deb
 sudo loginctl enable-linger "$USER"
 roommic-service enable --auto-update
 ```
@@ -160,6 +160,16 @@ The last command enables the service now and at boot, turns on the daily timer a
 | `journalctl --user -u roommic-lan -u roommic-update -n 50 --no-pager` | Read recent service and update logs |
 
 Disabling RoomMic leaves lingering alone. If you enabled it solely for RoomMic and no other user services depend on it, undo it separately with `sudo loginctl disable-linger "$USER"`.
+
+**Service controls in the browser**
+
+Open the existing private HTTPS link and select **Service** in the header. The panel shows the version running on the NUC. A manually launched foreground receiver shows **Updates** with no service restart action.
+
+- **Check for updates** checks the current product's stable GitHub channel and links to a newer eligible release. The check leaves the room alone and does not install anything. Successful checks are cached for one minute. Without internet access, the mixer continues working and reports that the check is unavailable.
+- **Restart service** requires confirmation with **Restart for everyone**. It mutes the master, ends all singers' sessions, and exits the managed receiver. The packaged systemd user unit restarts RoomMic after ten seconds. The NUC stays on. Browser controllers wait for a different service instance and reload with the same private link. The new room starts muted and the phones need its new code. If the page cannot reconnect after 45 seconds, reload or check `roommic-service status`.
+- Anyone with the private link can perform these actions. Use `roommic-service rotate` to revoke the link. A restart by itself preserves the link. **Stop receiver** ends only the audio room, leaving the service online.
+
+Existing installations can get this panel through their own signed update channel (LAN 0.6.1 or unified 0.7.1). Stop phone senders, close mixer windows and tabs, and wait 60 seconds with the service running. Run `roommic-service update` as the normal NUC account or wait for the enabled daily check. Open the private link again. The running service can be newer than the installed desktop package.
 
 **How the updater works**
 
