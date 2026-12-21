@@ -539,6 +539,9 @@ int main(int argc, char** argv) {
 
     pw_init(&argc, &argv);
 #endif
+#ifdef ROOMMIC_ALSA
+    core.set_adaptive(true);
+#endif
     AudioEngine audio;
     if (!audio.start(&core, quantum, sink_name)) {
 #ifndef ROOMMIC_ALSA
@@ -615,7 +618,10 @@ int main(int argc, char** argv) {
             const auto snapshot = roommic::panel_snapshot(core, {
                 audio.status(), audio.burst_frames,
                 audio.callback_gap_us.load(), audio.delay_us.load(), audio.callbacks.load(),
-                backend, audio.buffer_frames, audio.xruns.load()
+                backend, audio.buffer_frames, audio.xruns.load(),
+#ifdef ROOMMIC_ALSA
+                audio.requested, audio.periods, audio.revision, audio.restored
+#endif
             }, now);
             if (snapshot.size() > 4096) break;
             const auto n = write(STDOUT_FILENO, snapshot.data(), snapshot.size());
@@ -643,7 +649,17 @@ int main(int argc, char** argv) {
             control.append(chunk, size_t(n));
             size_t eol;
             while ((eol=control.find('\n')) != std::string::npos) {
-                if (!roommic::panel_command(core, control.substr(0,eol).c_str())) {
+                const auto line = control.substr(0,eol);
+#ifdef ROOMMIC_ALSA
+                unsigned period, count;
+                char extra;
+                if (sscanf(line.c_str(), "a %u %u %c", &period, &count, &extra) == 2)
+                    audio.resize(core, period, count);
+                else if (line == "j 0" || line == "j 1")
+                    core.set_adaptive(line == "j 1");
+                else
+#endif
+                if (!roommic::panel_command(core, line.c_str())) {
                     g_stop = 1;
                     break;
                 }

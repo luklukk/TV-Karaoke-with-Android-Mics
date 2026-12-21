@@ -105,6 +105,14 @@ The helper looks up the numeric audio group, starts the container detached and p
 
 Use a trusted LAN, allow TCP 41749 and UDP 41748 only from that LAN, and avoid port forwarding. The container uses host networking. Enter the displayed IP and current room code manually on the phone. Avahi discovery is disabled. Keep the browser open. Check for **ALSA · streaming**, select a 12 ms queue, verify Master starts muted at 25%, and unmute only when ready. Start with quiet generated chirps and check both meters and the physical speaker. Mute after testing.
 
+### Live ALSA buffer controls
+
+Open **ALSA buffer & jitter** above the mixer in a Docker room. The top readout is the actual hardware period and total buffer. The selectors preview a request in frames and milliseconds at 48 kHz. Choose 64, 96, 128, 256 or 512 frames and two to four periods. **Mute & apply** mutes everyone, briefly stops the writer, clears stale playback data and renegotiates on the same ALSA handle. Check the actual sizes and unmute Master manually. The room code, queue setting and HTTPS session stay in place on success. Drivers may round requests. If negotiation fails, the receiver tries the last working settings. If even those fail, Docker restarts the receiver muted with a new room code. Live settings are session-only. Each fresh room starts with the configured period, three periods and adaptive buffering enabled.
+
+**Adaptive jitter buffer** makes Queue target the starting value for each singer. If the audio thread runs out of samples it re-primes that channel with 2 ms more protection, up to 8 ms extra and an 80 ms total setting. After each three seconds of uninterrupted playback the reserve drops 1 ms. The drift controller brings actual depth toward the target over time. A large Wi-Fi outage can still interrupt playback. The diagnostics show instantaneous depth on the strip and effective target in the channel details. Empty, full and skipped counts are relative to the current sender session. Turning adaptation off returns to the fixed target for controlled comparisons.
+
+For latency tests, keep master volume low and hold phone position, packet size and queue constant. Start with 128 × 3, then try 96 × 3, 64 × 3 and 64 × 2. These request 8, 6, 4 and 2.67 ms of buffer capacity. Record the negotiated sizes, changes in xruns and per-channel counters, and acoustic results separately. Revert on glitches or rising xruns. Compare fixed and adaptive queues in a separate pass.
+
 ### Tune and maintain
 
 * Defaults are `ROOMMIC_SINK=hw:PCH,0`, `ROOMMIC_CONTROL=/dev/snd/controlC0`, `ROOMMIC_PCM=/dev/snd/pcmC0D0p`, `ROOMMIC_PERIOD=128` and `ROOMMIC_TARGET=12` ms. Set overrides on each `up` or export them in the shell. For another card, change all three device settings together. The helper expects both device nodes to share a non-root group. Only control and playback nodes are mapped into the non-root container.

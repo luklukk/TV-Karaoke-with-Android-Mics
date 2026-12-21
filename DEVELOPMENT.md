@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-20 · Live ALSA changes and per-mic jitter reserve
+
+Added bounded 2–4 period changes through the authenticated mixer. To keep ALSA access serialized the packet loop mutes, joins the writer and reconfigures the same open PCM before resuming. It tries the last configuration on failure. Any manual change ends muted. Report requested and negotiated geometry independently.
+
+On Docker the queue starts at its base target and reacts to starvation per singer. Added a fixed mode for A/B testing and per-session counter offsets to avoid confusing old queue events with a new stream. In tools/jitter_test.cpp a synthetic train with four delayed 2 ms packets every 50 ms and 128-frame output produced 160 empty events at a fixed 5 ms target and four with adaptation, ending at 11 ms. This trades delay for fewer interruptions. The test also verifies the reserve cap, stable decay and channel reuse. Physical NUC results remain to be measured.
+
 ## 2026-12-20 · Dedicated Docker ALSA receiver
 
 The headless mixer could stream to PipeWire Dummy Output while a host speaker test worked. Kept PipeWire for desktop builds and added a separate direct ALSA build of the same receiver. The Compose container uses host networking for the private LAN, maps only control and playback devices, and runs without root or a host session. It starts muted and owns the PCM while running. A requested 128-frame period with three periods per buffer provides an initial configuration for measurement. No physical latency claim follows from those settings.

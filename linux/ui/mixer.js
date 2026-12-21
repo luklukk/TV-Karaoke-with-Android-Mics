@@ -219,11 +219,54 @@ function strip(i) {
     stats.textContent = active && !master ?
       name + " · " + c.frames/48 + " ms PCM · " + c.jitter.toFixed(2) +
       " ms jitter · " + c.late + " late · " + c.empty + " empty · " + c.full +
-      " full · " + c.skipped + " skipped frames · " + c.trim + " ppm trim" : "";
+      " full · " + c.skipped + " skipped frames · " + c.trim + " ppm trim" +
+      (c.effective ? " · " + (c.effective/48).toFixed(1) + " ms effective target" : "") : "";
   };
 }
 const strips = Array.from({length:5}, (_, i) => strip(i));
+const period = $("#period"), periods = $("#periods"), applyAudio = $("#applyAudio");
+const adaptive = $("#adaptive"), resultAudio = $("#audioResult");
+let geometry = null, applying = false;
+function previewAudio() {
+  const frames = Number(period.value) * Number(periods.value);
+  $("#duration").textContent = frames + " frames · " + (frames / 48).toFixed(2) + " ms";
+  applyAudio.disabled = applying || !geometry ||
+    (+period.value === geometry.requested && +periods.value === geometry.periods);
+}
+period.onchange = periods.onchange = previewAudio;
+applyAudio.onclick = () => {
+  if (applying || !session) return;
+  applying = true;
+  period.disabled = periods.disabled = applyAudio.disabled = true;
+  resultAudio.textContent = "Muting and applying…";
+  command("a " + period.value + " " + periods.value, "alsa");
+};
+adaptive.onchange = () => command("j " + Number(adaptive.checked), "adaptive");
+
+function renderAudio(d) {
+  $("#alsa").hidden = !d || d.backend !== "ALSA" || !d.requested;
+  if ($("#alsa").hidden) {
+    geometry = null;
+    applying = false;
+    return;
+  }
+  adaptive.checked = Boolean(d.adaptive);
+  $("#geometry").textContent = d.burst + " frame period · " + d.buffer +
+    " frames actual · " + (d.buffer / 48).toFixed(2) + " ms";
+  if (!geometry || geometry.revision !== d.revision) {
+    geometry = d;
+    applying = false;
+    period.disabled = periods.disabled = false;
+    period.value = String(d.requested);
+    periods.value = String(d.periods);
+    resultAudio.classList.toggle("warn", Boolean(d.restored));
+    resultAudio.textContent = d.restored ? "Device rejected the change. Previous settings restored." :
+      d.revision ? "Applied. Check Master before resuming playback." : "";
+    previewAudio();
+  }
+}
 function render(d) {
+  renderAudio(d);
   const count = d?.channels.filter(c => c.active).length || 0;
   $("#count").textContent = count + " / 4 connected";
   $("#mode").textContent = d?.live ? "Master live" : "Master muted";
@@ -236,7 +279,7 @@ function render(d) {
   for (let i=0; i<4; i++) strips[i](d?.channels[i], d);
   strips[4](d && {active:true, peak:d.output, gain:d.master, muted:!d.live}, d);
   const delay = d?.delay_us >= 0 ? (d.delay_us/1000).toFixed(2) + " ms" : "unknown";
-  $("#audio").textContent = d ? $("#audio").dataset.request + " · " + d.burst +
+  $("#audio").textContent = d ? (d.requested ? d.requested + " frames requested" : $("#audio").dataset.request) + " · " + d.burst +
     " frames actual · " + (d.gap_us/1000).toFixed(2) + " ms callback gap · " +
     (d.backend === "ALSA" ? d.buffer + " buffer frames · " + d.xruns + " xruns · " + delay + " ALSA delay" :
       delay + " PipeWire delay") + " · " + d.bad + " rejected packets" : "";

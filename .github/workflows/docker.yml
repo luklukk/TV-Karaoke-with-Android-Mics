@@ -6,6 +6,7 @@ on:
       - 'linux/**'
       - 'app/src/main/cpp/queue.h'
       - 'tools/alsa_test.cpp'
+      - 'tools/jitter_test.cpp'
       - 'tools/docker_test.py'
       - 'tools/docker_udp_test.py'
       - 'compose.yaml'
@@ -27,6 +28,8 @@ jobs:
           docker run --rm -v "$PWD/tools:/src/tools:ro" roommic-build sh -ec '
             g++ -std=c++20 -pthread tools/alsa_test.cpp -lasound -lcrypto -o /tmp/test
             /tmp/test
+            g++ -std=c++20 -O2 tools/jitter_test.cpp -lcrypto -o /tmp/jitter
+            /tmp/jitter
           '
       - name: Test container with virtual ALSA output and private bridge
         run: |

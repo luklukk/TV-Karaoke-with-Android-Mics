@@ -15,6 +15,8 @@ struct AlsaOutput {
     std::atomic<int64_t> callback_gap_us{0}, delay_us{-1};
     std::atomic<uint64_t> callbacks{0}, xruns{0};
     unsigned burst_frames = 0, buffer_frames = 0;
+    unsigned requested = 0, periods = 3, revision = 0;
+    bool restored = false;
 
     ~AlsaOutput() { stop(); }
 
@@ -23,7 +25,7 @@ struct AlsaOutput {
     }
 
     static constexpr unsigned max_period = 4096;
-    int configure(unsigned request) {
+    int configure(unsigned request, unsigned count) {
         snd_pcm_hw_params_t* hw;
         snd_pcm_hw_params_alloca(&hw);
         snd_pcm_sw_params_t* sw;
@@ -37,7 +39,7 @@ struct AlsaOutput {
 
         snd_pcm_uframes_t period = request;
         if ((rc = snd_pcm_hw_params_set_period_size_near(pcm, hw, &period, nullptr)) < 0) return rc;
-        snd_pcm_uframes_t buffer = 3 * period;
+        snd_pcm_uframes_t buffer = count * period;
         if ((rc = snd_pcm_hw_params_set_buffer_size_near(pcm, hw, &buffer)) < 0 ||
             (rc = snd_pcm_hw_params(pcm, hw)) < 0 ||
             (rc = snd_pcm_get_params(pcm, &buffer, &period)) < 0) return rc;
@@ -55,7 +57,8 @@ struct AlsaOutput {
     bool start(ReceiverCore* core, unsigned request, const std::string& sink) {
         const char* device = sink.empty() ? "hw:PCH,0" : sink.c_str();
         int rc = snd_pcm_open(&pcm, device, SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK);
-        if (rc >= 0) rc = configure(request);
+        requested = request;
+        if (rc >= 0) rc = configure(request, periods);
         if (rc < 0) {
             fprintf(stderr, "Cannot open/configure ALSA %s at 48000 Hz stereo S16_LE: %s\n",
                     device, snd_strerror(rc));
@@ -66,6 +69,37 @@ struct AlsaOutput {
         running = true;
         writer = std::thread([this, core] { pump(*core); });
         return true;
+    }
+
+    // Control thread only. Retain the open handle, UDP binding and room.
+    // If negotiation fails, try the last working configuration before exit.
+    void resize(ReceiverCore& core, unsigned frames, unsigned count) {
+        if ((frames != 64 && frames != 96 && frames != 128 && frames != 256 &&
+             frames != 512) || count < 2 || count > 4 || failure.load()) return;
+        core.set_master_live(false);
+        running = false;
+        if (writer.joinable()) writer.join();
+        core.reset_output();
+        delay_us = -1;
+        callback_gap_us = 0;
+        auto apply = [&](unsigned period, unsigned size) {
+            snd_pcm_drop(pcm);
+            snd_pcm_hw_free(pcm);
+            return configure(period, size);
+        };
+        int rc = apply(frames, count);
+        restored = rc < 0;
+        if (restored) {
+            fprintf(stderr, "ALSA change failed: %s. Restoring previous settings.\n", snd_strerror(rc));
+            rc = apply(requested, periods);
+            if (rc < 0) { failure = rc; return; }
+        } else {
+            requested = frames;
+            periods = count;
+        }
+        ++revision;
+        running = true;
+        writer = std::thread([this, &core] { pump(core); });
     }
 
     void pump(ReceiverCore& core) {

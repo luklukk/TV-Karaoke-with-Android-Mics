@@ -16,6 +16,8 @@ struct OutputStats {
     const char* backend = "PipeWire";
     unsigned buffer = 0;
     uint64_t xruns = 0;
+    unsigned requested = 0, periods = 0, revision = 0;
+    bool restored = false;
 };
 
 inline std::string panel_snapshot(ReceiverCore& core, const OutputStats& audio, int64_t now) {
@@ -24,6 +26,9 @@ inline std::string panel_snapshot(ReceiverCore& core, const OutputStats& audio, 
         << ",\"gap_us\":" << audio.gap_us << ",\"delay_us\":" << audio.delay_us
         << ",\"backend\":\"" << audio.backend << "\",\"buffer\":" << audio.buffer
         << ",\"xruns\":" << audio.xruns
+        << ",\"requested\":" << audio.requested << ",\"periods\":" << audio.periods
+        << ",\"revision\":" << audio.revision << ",\"restored\":" << audio.restored
+        << ",\"adaptive\":" << core.adaptive()
         << ",\"callbacks\":" << audio.callbacks << ",\"bad\":" << core.bad_packets()
         << ",\"target\":" << core.target_ms() << ",\"live\":" << core.master_live()
         << ",\"master\":" << std::lround(core.master_level()*100)
@@ -38,8 +43,9 @@ inline std::string panel_snapshot(ReceiverCore& core, const OutputStats& audio, 
             << ",\"gain\":" << std::lround(ch.gain.load()*100) << ",\"muted\":" << ch.muted.load()
             << ",\"depth\":" << ch.queue.depth() << ",\"frames\":" << ch.frames
             << ",\"jitter\":" << ch.jitter_ms << ",\"loss\":" << ch.gap_percent()
-            << ",\"late\":" << ch.late << ",\"empty\":" << ch.queue.starve.load()
-            << ",\"full\":" << ch.queue.overflow.load() << ",\"skipped\":" << ch.queue.skipped.load()
+            << ",\"late\":" << ch.late << ",\"empty\":" << (ch.queue.starve.load() - ch.initial_empty)
+            << ",\"full\":" << (ch.queue.overflow.load() - ch.initial_full) << ",\"skipped\":" << (ch.queue.skipped.load() - ch.initial_skipped)
+            << ",\"effective\":" << ch.effective.load()
             << ",\"trim\":" << ch.queue.correction.load() << '}';
     }
     out << "]}\n";

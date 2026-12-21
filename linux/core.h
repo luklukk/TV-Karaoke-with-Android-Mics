@@ -108,6 +108,38 @@ inline bool generate_room_code(std::string& out) {
 
 struct ChannelSlot {
     Queue queue;
+    // The packet thread publishes a new epoch on slot reuse. Only the audio
+    // consumer updates the reserve, which is measured in 48 kHz frames.
+    std::atomic<unsigned> epoch{0}, effective{0};
+    unsigned initial_empty = 0, initial_full = 0, initial_skipped = 0;
+    unsigned seen_epoch = 0, base = 0, reserve = 0, stable = 0;
+
+    void mix(float* mono, unsigned n, unsigned floor, bool adaptive) {
+        const unsigned current = epoch.load();
+        if (seen_epoch != current || base != floor || !adaptive) {
+            reserve = stable = 0;
+            base = floor;
+            seen_epoch = current;
+        }
+        const unsigned target = std::max(n, floor + reserve);
+        effective.store(target);
+        const unsigned before = queue.starve.load();
+        queue.mix(mono, n, target, true);
+        if (!adaptive) return;
+        if (queue.starve.load() != before) {
+            // Re-prime only after a real starvation. Never chase an entire
+            // Wi-Fi outage. Each singer has an independent 8 ms ceiling.
+            reserve = std::min({reserve + 96u, 384u, 80u * 48 - floor});
+            stable = 0;
+        } else if (queue.playing && reserve) {
+            stable += n;
+            if (stable >= 3 * 48000) {
+                reserve -= std::min(reserve, 48u);
+                stable = 0;
+            }
+        }
+    }
+
     bool occupied = false;
     uint64_t stream_id = 0;
     uint32_t source_ip = 0;   // host byte order
@@ -129,6 +161,10 @@ struct ChannelSlot {
     std::atomic<bool> muted{false};
 
     void assign(uint64_t id, uint32_t ip, uint16_t port, int frame_count, uint32_t first_seq) {
+        initial_empty = queue.starve.load();
+        initial_full = queue.overflow.load();
+        initial_skipped = queue.skipped.load();
+        ++epoch;
         occupied = true;
         stream_id = id;
         source_ip = ip;
@@ -233,6 +269,24 @@ public:
         set_master_level(initial_master_level);
         master_live_.store(false);
         return true;
+    }
+
+    void set_adaptive(bool enabled) { adaptive_.store(enabled); }
+    bool adaptive() const { return adaptive_.load(); }
+
+    // Only called with the playback writer joined and packet ingestion paused.
+    void reset_output() {
+        master_ramp_ = 0;
+        output_peak_ = 0;
+        for (auto& ch : channels_) {
+            auto& q = ch.queue;
+            q.read.store(q.write.load());
+            q.playing = false;
+            q.fraction = q.last = q.gain = q.average = 0;
+            q.correction = 0;
+            ch.reserve = ch.stable = 0;
+            ch.has_held = false;
+        }
     }
 
     void set_target_ms(unsigned ms) {
@@ -358,6 +412,7 @@ public:
     // Real-time audio thread entry point. Lock-free, no allocations.
     void render(float* stereo_interleaved, unsigned frames) {
         const unsigned target = target_frames_.load();
+        const bool adapt = adaptive();
         const float goal = master_live_.load() ? master_level_.load() : 0.0f;
 
         float peak = 0;
@@ -366,7 +421,7 @@ public:
             const unsigned chunk = std::min<unsigned>(frames - done, 4096u);
             float mono[4096]{};
             for (auto& ch : channels_) {
-                ch.queue.mix(mono, chunk, target, /*network=*/true);
+                ch.mix(mono, chunk, target, adapt);
             }
             float* dst = stereo_interleaved + size_t(done) * 2;
             for (unsigned i = 0; i < chunk; ++i) {
@@ -441,6 +496,7 @@ private:
     uint64_t bad_packets_ = 0;
 
     std::atomic<unsigned> target_frames_{12 * 48};
+    std::atomic<bool> adaptive_{false};
     std::atomic<bool> master_live_{false};
     std::atomic<float> master_level_{0.25f};
     std::atomic<int> output_peak_{0};

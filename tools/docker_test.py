@@ -39,12 +39,38 @@ info = json.loads(stream.readline())
 initial = json.loads(stream.readline())
 assert initial["backend"] == "ALSA" and initial["live"] == 0
 assert initial["burst"] == 128 and initial["buffer"] == 384
+assert initial["adaptive"] and initial["revision"] == 0
+assert initial["requested"] == 128 and initial["periods"] == 3
 assert initial["xruns"] == 0 and initial["callbacks"] > 0
 marker = Path("/state/test-marker")
 if "restart" in sys.argv:
     marker.write_text(json.dumps([link, service["instance"], info["code"]]))
     request("/control", "t 9", 204)
     assert any(json.loads(stream.readline())["target"] == 9 for _ in range(20))
+    def read_until(**expected):
+        for _ in range(30):
+            state = json.loads(stream.readline())
+            if expected.items() <= state.items():
+                return state
+        raise AssertionError(expected)
+
+    for invalid in ("a 64 1", "a 128 5", "a 64 3 junk", "a 65 2", "j 2"):
+        request("/control", invalid, 400)
+    request("/control", "j 0", 204)
+    read_until(adaptive=0)
+    request("/control", "j 1", 204)
+    read_until(adaptive=1)
+    for revision, (period, count) in enumerate(
+        [(96, 3), (64, 3), (64, 2), (256, 4), (128, 3)], 1
+    ):
+        request("/control", "u", 204)
+        before = read_until(live=1)
+        request("/control", f"a {period} {count}", 204)
+        after = read_until(revision=revision, requested=period, periods=count, live=0)
+        assert after["burst"] == period and after["buffer"] == period * count
+        assert after["target"] == 9 and not after["restored"]
+        assert after["callbacks"] > before["callbacks"]
+    print("Five live ALSA buffer changes, auto-mute and adaptive controls passed")
     headers["X-RoomMic-Instance"] = service["instance"]
     request("/service/restart", status=400)
     headers["X-RoomMic-Confirm"] = "restart"
