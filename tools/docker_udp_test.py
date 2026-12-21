@@ -24,7 +24,7 @@ conn.request(
     "POST",
     "/stream",
     "",
-    {"X-RoomMic": url.fragment, "Origin": "https://" + url.netloc},
+    {"X-RoomMic": url.fragment, "Origin": "https://" + url.netloc, "X-RoomMic-Start": "1"},
 )
 stream = conn.getresponse()
 assert stream.status == 200

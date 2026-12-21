@@ -34,12 +34,22 @@ def request(path, body="", status=200):
 
 service = json.load(request("/service/status"))
 assert service["managed"] and service["channel"] == "docker"
+assert service["onDemand"]
+if "restart" not in sys.argv:
+    assert not service["active"]
+    request("/stream", status=409)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as idle:
+        idle.bind(("0.0.0.0", 41747))
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as idle:
+        idle.bind(("0.0.0.0", 41748))
+headers["X-RoomMic-Start"] = "1"
+stream = request("/stream")
+del headers["X-RoomMic-Start"]
 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
     probe.settimeout(1.5)
     probe.sendto(b"ROOMMIC?", (url.hostname, 41747))
     reply, _ = probe.recvfrom(64)
     assert reply == f"ROOMMIC!41748 {url.hostname}".encode(), reply
-stream = request("/stream")
 headers["X-Session"] = json.loads(stream.readline())["session"]
 info = json.loads(stream.readline())
 initial = json.loads(stream.readline())
@@ -85,3 +95,9 @@ else:
     before, instance, code = json.loads(marker.read_text())
     assert link == before and instance != service["instance"] and code != info["code"]
     print("Docker TLS identity, ALSA stats, controls and muted restart passed")
+    request("/control", "q", 204)
+    assert stream.read() is not None
+    assert not json.load(request("/service/status"))["active"]
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as idle:
+        idle.bind(("0.0.0.0", 41748))
+    print("No UDP audio listener before Start room or after End room")

@@ -1,28 +1,13 @@
 name: roommic
 services:
   receiver:
-    image: roommic-alsa:local
+    extends:
+      file: linux/docker/compose.yaml
+      service: receiver
     build:
       context: .
       dockerfile: linux/docker/Dockerfile
       args:
         REVISION: ${ROOMMIC_REVISION:-unknown}
-    network_mode: host
-    restart: unless-stopped
-    init: true
-    read_only: true
-    tmpfs:
-      - /tmp:mode=1777,size=16m
-    cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
-    devices:
-      - "${ROOMMIC_CONTROL:-/dev/snd/controlC0}:${ROOMMIC_CONTROL:-/dev/snd/controlC0}:rw"
-      - "${ROOMMIC_PCM:-/dev/snd/pcmC0D0p}:${ROOMMIC_PCM:-/dev/snd/pcmC0D0p}:rw"
-    group_add:
-      - "${AUDIO_GID:?Run linux/docker/roommic up to detect the audio group}"
-    volumes:
-      - identity:/state
-    command: ["--bind", "${ROOMMIC_IP:-}", "--sink", "${ROOMMIC_SINK:-hw:PCH,0}", "--quantum", "${ROOMMIC_PERIOD:-128}", "--target", "${ROOMMIC_TARGET:-12}"]
 volumes:
   identity:

@@ -1,7 +1,14 @@
 #!/bin/sh
 # Run from any directory in a Linux checkout. No sudo, host writes or Docker socket in the container.
 set -eu
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")"
+# The download puts this script beside compose.yaml. A checkout also has
+# a root build definition. Do not accidentally build from a parent project.
+bundle=1
+if [ -f Dockerfile ] && [ -f ../../linux/receiver.cpp ]; then
+    cd ../..
+    bundle=0
+fi
 export ROOMMIC_PCM="${ROOMMIC_PCM:-/dev/snd/pcmC0D0p}"
 export ROOMMIC_CONTROL="${ROOMMIC_CONTROL:-/dev/snd/controlC0}"
 export AUDIO_GID="$(stat -c %g "$ROOMMIC_PCM" 2>/dev/null || echo 65534)"
@@ -11,7 +18,9 @@ link() {
     compose exec -T receiver cat /state/.local/state/roommic-lan/link
 }
 case "${1:-}" in
-    build) compose build receiver ;;
+    build)
+        if [ "$bundle" = 1 ]; then echo "Use 'sh roommic up' with the prebuilt image." >&2; exit 2; fi
+        compose build receiver ;;
     up)
         for file in "$ROOMMIC_CONTROL" "$ROOMMIC_PCM"; do
             if [ ! -c "$file" ] || [ "$(stat -c %g "$file")" != "$AUDIO_GID" ] || [ "$AUDIO_GID" = 0 ]; then
@@ -19,6 +28,10 @@ case "${1:-}" in
                 exit 1
             fi
         done
+        if [ "$bundle" = 1 ]; then
+            if [ "${2:-}" != --no-build ]; then docker load -i roommic-alsa-amd64.tar.gz; fi
+            set -- up --no-build
+        fi
         case "${2:---build}" in
             --build|--no-build) compose up -d "${2:---build}" receiver ;;
             *) echo "Usage: $0 up [--no-build]" >&2; exit 2 ;;

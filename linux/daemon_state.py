@@ -90,11 +90,12 @@ class Monitor:
     def tick(self):
         room = self.server.room
         now = time.monotonic()
-        if room.ended and room.process.returncode != 0:
+        if (room and room.ended and room.process.returncode != 0
+                and not self.server.on_demand):
             raise OSError("Native receiver exited unexpectedly")
-        if room.ended:
+        if not room or room.ended:
             self.last_healthy = now
-        if not room.ended and room.latest:
+        if room and not room.ended and room.latest:
             data = json.loads(room.latest)
             if data["state"] not in ("error", "unconnected"):
                 self.last_healthy = now

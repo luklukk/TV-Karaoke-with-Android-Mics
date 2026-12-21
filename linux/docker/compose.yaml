@@ -1,0 +1,24 @@
+name: roommic
+services:
+  receiver:
+    image: roommic-alsa:local
+    pull_policy: never
+    network_mode: host
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=16m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    devices:
+      - "${ROOMMIC_CONTROL:-/dev/snd/controlC0}:${ROOMMIC_CONTROL:-/dev/snd/controlC0}:rw"
+      - "${ROOMMIC_PCM:-/dev/snd/pcmC0D0p}:${ROOMMIC_PCM:-/dev/snd/pcmC0D0p}:rw"
+    group_add:
+      - "${AUDIO_GID:?Use the supplied roommic launcher or set AUDIO_GID}"
+    volumes:
+      - identity:/state
+    command: ["--bind", "${ROOMMIC_IP:-}", "--sink", "${ROOMMIC_SINK:-hw:0,0}", "--quantum", "${ROOMMIC_PERIOD:-128}", "--target", "${ROOMMIC_TARGET:-12}"]
+volumes:
+  identity:

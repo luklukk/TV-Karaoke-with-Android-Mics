@@ -118,3 +118,9 @@ dialog .serviceRow {margin-top:22px;justify-content:flex-end}
 #qrCodeLabel {letter-spacing:3px;color:var(--mint);font-size:26px}
 .qrUrl {font:13px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);word-break:break-all;margin:0 0 8px}
 .qrHint {font-size:13px;color:var(--muted);line-height:1.5;margin:0}
+
+#lobby {max-width:620px;margin:8vh auto;padding:clamp(20px,5vw,46px);border:1px solid var(--line);border-radius:20px;background:#151e2a}
+#lobby h2 {font-size:clamp(26px,4vw,36px)}
+#lobby p {color:var(--muted)}
+#hostRoom {margin:22px 0 8px;width:100%;padding:16px;background:var(--mint);color:#0d121a;border:0;font-size:20px}
+body.idle main > :is(.room,.title,#mixer,details),body.idle #panic,body.idle #run {display:none}

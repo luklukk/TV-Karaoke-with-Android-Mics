@@ -168,3 +168,9 @@ A managed service can be restarted after confirmation. The server validates the 
 The LAN Ubuntu run 50718307965 verified the service PID and room code changed, the link survived, the new room was muted, and stale and unconfirmed restart requests failed. Loopback tests covered update available, current, offline, stale instance and concurrent controller behavior. Two Chrome sessions with a simulated service passed cancellation, restart, automatic reconnect and a narrow screen check. No connection to the physical NUC was made or needed.
 
 Ubuntu unified run 50718307862 also passed, including the managed restart test after upgrade. Downloaded both published runtime assets via their release feeds, including discovery through the 0.7.0 unified updater. Both files matched the tested artifacts and their detached signatures verified.
+
+## Shared Linux hosts · On-demand Docker rooms and portable Compose
+
+Previously Docker opened a direct ALSA handle at boot and kept rendering silence after the host left. The HTTPS launcher now waits for an explicit host request. Closing the last host connection mutes the room and allows ten seconds for reconnection before closing audio and discovery. End room stops the receiver immediately. Discovery, browser mic access and UDP playback belong to the room. Direct ALSA is still exclusive during a session. No desktop login, display access, Home Assistant integration or Docker socket is needed.
+
+The root build extends the standalone linux/docker/compose.yaml. The amd64 workflow now bundles that definition and a launcher with the image and offline instructions. Local loopback tests covered an unavailable engine, simultaneous host tabs, reattachment, stale controls and final audio process exit. The NUC has not been changed or tested by this update.

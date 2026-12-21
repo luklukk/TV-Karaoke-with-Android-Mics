@@ -8,6 +8,7 @@ on:
       - 'tools/alsa_test.cpp'
       - 'tools/jitter_test.cpp'
       - 'tools/docker_test.py'
+      - 'tools/room_lifecycle_test.py'
       - 'tools/docker_udp_test.py'
       - 'compose.yaml'
       - '.github/workflows/docker.yml'
@@ -23,6 +24,12 @@ jobs:
           persist-credentials: false
       - name: Build and test ALSA playback
         run: |
+          export AUDIO_GID=29
+          docker compose -f compose.yaml config --quiet
+          docker compose -f linux/docker/compose.yaml config --quiet
+          mkdir -p .tools
+          g++ -std=c++20 -O2 tools/panel_fixture.cpp -lcrypto -o .tools/panel-fixture
+          python3 tools/room_lifecycle_test.py
           linux/docker/roommic build
           docker build -t roommic-build --target build -f linux/docker/Dockerfile .
           docker run --rm -v "$PWD/tools:/src/tools:ro" roommic-build sh -ec '
@@ -50,9 +57,19 @@ jobs:
           sleep 2
           docker exec test python3 /test.py
       - name: Save tested amd64 image
-        run: docker save roommic-alsa:local | gzip -1 > roommic-alsa-amd64.tar.gz
+        run: |
+          mkdir -p build/portable
+          cp linux/docker/{compose.yaml,roommic,README.md} build/portable/
+          cd build/portable
+          docker save roommic-alsa:local | gzip -1 > roommic-alsa-amd64.tar.gz
+          AUDIO_GID=29 docker compose config --quiet
+          sh -n roommic
       - uses: actions/upload-artifact@v6
         with:
           name: roommic-alsa-amd64
-          path: roommic-alsa-amd64.tar.gz
+          path: |
+            build/portable/roommic-alsa-amd64.tar.gz
+            build/portable/compose.yaml
+            build/portable/roommic
+            build/portable/README.md
           retention-days: 14

@@ -110,6 +110,7 @@ class Room:
         os.set_blocking(self.process.stdin.fileno(), False)
         self.changed = threading.Condition()
         self.clients = set()
+        self.unattended_since = time.monotonic()
         self.info = self.latest = None
         self.ended = False
         self.thread = threading.Thread(target=self.read, daemon=True)
@@ -157,6 +158,7 @@ class Room:
             self.clients.discard(session)
             if not self.clients:
                 self.write("m")
+                self.unattended_since = time.monotonic()
 
     def close(self):
         self.write("q")
@@ -252,7 +254,11 @@ class RemotePanel(Panel):
         server = self.server
         session = secrets.token_hex(16)
         try:
-            room = server.start_room()
+            room = server.start_room(
+                allow_start=self.headers.get("X-RoomMic-Start") == "1"
+            )
+            if room is None:
+                return self.send_error(409, "No active room")
         except OSError:
             return self.send_error(503)
         with room.changed:
@@ -349,7 +355,7 @@ class DiscoveryResponder:
 class LanMixer(ThreadingHTTPServer):
     request_queue_size = 32
 
-    def __init__(self, host, port, command, context, discovery_port=DISCOVERY_PORT):
+    def __init__(self, host, port, command, context, discovery_port=DISCOVERY_PORT, on_demand=False):
         self.context = context
         self.command = command
         self.key = secrets.token_urlsafe(24)
@@ -371,15 +377,26 @@ class LanMixer(ThreadingHTTPServer):
         self.slots = threading.BoundedSemaphore(32)
         self.mic_slots = threading.BoundedSemaphore(4)
         super().__init__((host, port), RemotePanel)
-        self.discovery = (
-            DiscoveryResponder(host, 0 if port == 0 else discovery_port)
-            if discovery_port is not None
-            else None
-        )
+        self.on_demand = on_demand
+        self.idle_grace = 10
+        self.discovery_port = 0 if port == 0 and discovery_port is not None else discovery_port
+        self.discovery = None
+        if not self.on_demand:
+            self.start_discovery()
+
         self.authority = (
             host if self.server_port == 443 else f"{host}:{self.server_port}"
         )
         self.origin = "https://" + self.authority
+
+    def start_discovery(self):
+        if self.discovery is None and self.discovery_port is not None:
+            self.discovery = DiscoveryResponder(self.server_address[0], self.discovery_port)
+
+    def stop_discovery(self):
+        if self.discovery:
+            self.discovery.close()
+            self.discovery = None
 
     @property
     def managed(self):
@@ -392,15 +409,33 @@ class LanMixer(ThreadingHTTPServer):
         )
 
     def status(self):
+        room = self.room
         return {
             "instance": self.instance,
             "managed": self.managed,
+            "onDemand": self.on_demand,
+            "active": room is not None and not room.ended,
             "version": self.version,
             "channel": self.channel,
             "restarting": self.stopping,
         }
 
     def service_actions(self):
+        # Keep HTTPS reachable while idle. Only authenticated host tabs own
+        # a room. Guest mics cannot prolong a session after the hosts leave.
+        if self.on_demand:
+            with self.lock:
+                room = self.room
+                if room:
+                    with room.changed:
+                        expired = not room.clients and (
+                            time.monotonic() - room.unattended_since >= self.idle_grace
+                        )
+                    if room.ended or expired:
+                        if not room.ended:
+                            room.close()
+                        self.room = None
+                        self.stop_discovery()
         if self.monitor:
             self.monitor.tick()
 
@@ -425,12 +460,15 @@ class LanMixer(ThreadingHTTPServer):
             request.close()
             self.slots.release()
 
-    def start_room(self):
+    def start_room(self, allow_start=True):
         with self.lock:
             if self.stopping:
                 raise OSError("Shutting down")
             if self.room is None or self.room.ended:
+                if self.on_demand and not allow_start:
+                    return None
                 self.room = Room(self.command)
+                self.start_discovery()
             return self.room
 
     def send(self, session, command):
@@ -446,8 +484,7 @@ class LanMixer(ThreadingHTTPServer):
             self.stopping = True
             if self.room:
                 self.room.close()
-        if self.discovery:
-            self.discovery.close()
+        self.stop_discovery()
 
 
 def console(server):
@@ -512,26 +549,28 @@ def main():
             command.append("--no-mdns")
         if args.sink:
             command.extend(["--sink", args.sink])
-        with LanMixer(host, args.port, command, context) as server:
+        with LanMixer(host, args.port, command, context, on_demand=DOCKER) as server:
             try:
-                room = server.start_room()
-                with room.changed:
-                    if (
-                        not room.changed.wait_for(lambda: room.info or room.ended, 6)
-                        or not room.info
-                    ):
-                        parser.error(
-                            "Receiver did not start. Check audio device access and quit any other receiver."
-                        )
-                if args.service:
+                if not server.on_demand:
+                    room = server.start_room()
                     with room.changed:
                         if (
-                            not room.changed.wait_for(
-                                lambda: room.latest or room.ended, 6
-                            )
-                            or not room.latest
+                            not room.changed.wait_for(lambda: room.info or room.ended, 6)
+                            or not room.info
                         ):
-                            parser.error("No receiver status received")
+                            parser.error(
+                                "Receiver did not start. Check audio device access and quit any other receiver."
+                            )
+                    if args.service:
+                        with room.changed:
+                            if (
+                                not room.changed.wait_for(
+                                    lambda: room.latest or room.ended, 6
+                                )
+                                or not room.latest
+                            ):
+                                parser.error("No receiver status received")
+                if args.service:
                     server.monitor = daemon_state.Monitor(server, fingerprint)
                     print(
                         (

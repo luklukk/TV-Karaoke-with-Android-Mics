@@ -132,7 +132,7 @@ async function discoverService() {
     if (info.restarting) return reconnect(info.instance);
     if (sessionStorage.roommicRestart === info.instance) {
       recovery.hidden = false;
-      recovery.textContent = "Service restarted. Pair your phones again using the new room code.";
+      recovery.textContent = info.onDemand ? "Service restarted. Start a new room when ready." : "Service restarted. Pair your phones again using the new room code.";
     }
     sessionStorage.removeItem("roommicRestart");
   } catch { /* Older receivers may not offer service management. */ }
@@ -321,6 +321,7 @@ function receive(msg) {
   if (msg.code) {
     shared = Boolean(msg.shared);
     roomCode = msg.code;
+    lobby(false);
     reveal();
     updateQr();
     $("#ip").textContent = msg.ip;
@@ -329,7 +330,7 @@ function receive(msg) {
   if (msg.channels) {
     render(msg);
     run.disabled = false;
-    const stopLabel = shared ? "Stop for everyone" : "Stop receiver";
+    const stopLabel = service?.onDemand ? "End room" : shared ? "Stop for everyone" : "Stop receiver";
     if (run.textContent !== stopLabel) run.textContent = stopLabel;
   }
   if (native && msg.channels) {
@@ -357,13 +358,29 @@ async function desktopStream() {
   }
 }
 
-async function start() {
+function lobby(show) {
+  document.body.classList.toggle("idle", show);
+  $("#lobby").hidden = !show;
+  $("#hostRoom").disabled = false;
+  if (show) $("#status").textContent = "Ready";
+}
+$("#hostRoom").onclick = () => start(true);
+
+async function start(explicit = false) {
+  if (connection) return;
+  $("#hostRoom").disabled = true;
   notice.hidden = true;
   connection = new AbortController();
   run.disabled = true;
   try {
     if (native) return await desktopStream();
-    const response = await fetch("/stream", {method:"POST", headers, signal:connection.signal});
+    const response = await fetch("/stream", {
+      method:"POST", headers:explicit ? {...headers,"X-RoomMic-Start":"1"} : headers,
+      signal:connection.signal
+    });
+    if (service?.onDemand && response.status === 409) return;
+    if (service?.onDemand && response.status === 503)
+      throw Error("Audio unavailable. Close other players using the output and try again.");
     if (response.status === 409) throw Error("Another mixer tab is open. Close it, then try again.");
     if (response.status === 403) throw Error("Open the full private link printed by the launcher.");
     if (!response.ok) throw Error("Cannot start receiver. Check the native build.");
@@ -380,7 +397,7 @@ async function start() {
         receive(msg);
       }
     }
-    if (!reconnecting && !run.disabled) throw Error("Receiver disconnected. Check the terminal before restarting.");
+    if (!service?.onDemand && !reconnecting && !run.disabled) throw Error("Receiver disconnected. Check the terminal before restarting.");
   } catch (e) {
     if (!reconnecting && e.name !== "AbortError") {
       if (!(e instanceof Error)) e = new Error(String(e));
@@ -396,12 +413,15 @@ async function start() {
     $("#ip").textContent = "—";
     reveal();
     render(null);
+    if (qrDialog.open) qrDialog.close();
+    updateQr();
+    if (service?.onDemand) lobby(true);
     run.textContent = "Start receiver";
     run.disabled = reconnecting;
   }
 }
 run.onclick = () => {
-  if (!connection) return start();
+  if (!connection) return start(true);
   run.disabled = true;
   command("q");
 };
@@ -422,5 +442,7 @@ if (native) {
   });
 }
 render(null);
-discoverService();
-start();
+discoverService().then(() => {
+  if (service?.onDemand && !service.active) lobby(true);
+  else start();
+});
