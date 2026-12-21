@@ -52,12 +52,19 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
     assert reply == f"ROOMMIC!41748 {url.hostname}".encode(), reply
 headers["X-Session"] = json.loads(stream.readline())["session"]
 info = json.loads(stream.readline())
-initial = json.loads(stream.readline())
+# Starting the ALSA writer and emitting the first panel snapshot are
+# asynchronous. Require actual playback within a bounded number of reports.
+for _ in range(20):
+    initial = json.loads(stream.readline())
+    assert initial["live"] == 0 and initial["xruns"] == 0, initial
+    if initial["callbacks"] > 0:
+        break
+else:
+    raise AssertionError("ALSA writer did not start")
 assert initial["backend"] == "ALSA" and initial["live"] == 0
 assert initial["burst"] == 128 and initial["buffer"] == 384
 assert initial["adaptive"] and initial["revision"] == 0
 assert initial["requested"] == 128 and initial["periods"] == 3
-assert initial["xruns"] == 0 and initial["callbacks"] > 0
 marker = Path("/state/test-marker")
 if "restart" in sys.argv:
     marker.write_text(json.dumps([link, service["instance"], info["code"]]))

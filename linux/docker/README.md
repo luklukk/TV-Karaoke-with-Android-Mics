@@ -50,3 +50,18 @@ Use `sh roommic status` or `sh roommic logs` for diagnostics and `sh roommic dow
 ## Optional dedicated direct ALSA mode
 
 Only for microphone-only output. This mode holds the device exclusively while a room is active. Run `ROOMMIC_AUDIO=alsa sh roommic up` or `ROOMMIC_AUDIO=alsa linux/docker/roommic up`. The helper selects `compose.alsa.yaml` and maps playback and control nodes. Defaults are `ROOMMIC_SINK=hw:0,0`, `ROOMMIC_CONTROL=/dev/snd/controlC0` and `ROOMMIC_PCM=/dev/snd/pcmC0D0p`. Change all three together for other devices. Both nodes must share a non-root group. To return to shared mode, unset the ALSA overrides and run the default launcher. RoomMic never falls back to exclusive hardware access automatically.
+
+## Updates, restarts and recovery
+
+**Service → Check for updates** compares the running image revision with GitHub main. This is an optional network request. **Restart service** disconnects singers and returns to the lobby with the same installed image. It does not install updates.
+
+- For an existing checkout, end the room, run `git pull --ff-only` and rerun `linux/docker/roommic up` with your usual overrides. Omit `--no-build` when updating.
+- For the portable version, unzip a complete new Docker artifact in its own folder and run `sh roommic up`. Keep the prior bundle for rollback. Run its launcher again to restore that image.
+- The Compose project uses the named `roommic_identity` volume. Keep it private. The host link persists across updates. Restarting a room changes the guest code. A changed host IP may require a new link and fingerprint.
+- If a native RoomMic service already owns the ports, stop that service before starting Docker. Do not run two launchers on the same address. The native systemd updater does not manage Docker.
+
+## Buffer controls
+
+Start with the default 12 ms queue. In a shared room expand **PipeWire jitter buffer** to compare adaptive and fixed operation. Each singer can acquire up to 8 ms extra after starvation, limited to 80 ms overall. The reserve decreases by 1 ms after three stable seconds. Use diagnostics to compare actual depth and effective target. Queue changes last for this room.
+
+In direct mode use **ALSA buffer & jitter → Mute & apply**. The writer requests a period of 64, 96, 128, 256 or 512 frames and two to four periods. Confirm the negotiated values before manually unmuting. If a change fails the writer attempts to restore the previous configuration. The room stops if recovery fails. Buffer capacity in milliseconds is frames divided by 48 at 48 kHz. Measure actual vocal delay separately.
