@@ -7,6 +7,7 @@ on:
       - 'app/src/main/cpp/queue.h'
       - 'tools/alsa_test.cpp'
       - 'tools/docker_test.py'
+      - 'tools/docker_udp_test.py'
       - 'compose.yaml'
       - '.github/workflows/docker.yml'
 permissions:
@@ -37,6 +38,7 @@ jobs:
             docker exec test test -s /state/.local/state/roommic-lan/link && break
             sleep 1
           done
+          docker exec test cat /state/.local/state/roommic-lan/link | /usr/bin/python3 tools/docker_udp_test.py
           docker exec test python3 /test.py restart
           for i in {1..30}; do
             if [ "$(docker inspect -f '{{.RestartCount}}' test)" = 1 ]; then break; fi
@@ -46,7 +48,7 @@ jobs:
           docker exec test python3 /test.py
       - name: Save tested amd64 image
         run: docker save roommic-alsa:local | gzip -1 > roommic-alsa-amd64.tar.gz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: roommic-alsa-amd64
           path: roommic-alsa-amd64.tar.gz

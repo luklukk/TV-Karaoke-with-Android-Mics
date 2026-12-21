@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-20 · Dedicated Docker ALSA receiver
+
+The headless mixer could stream to PipeWire Dummy Output while a host speaker test worked. Kept PipeWire for desktop builds and added a separate direct ALSA build of the same receiver. The Compose container uses host networking for the private LAN, maps only control and playback devices, and runs without root or a host session. It starts muted and owns the PCM while running. A requested 128-frame period with three periods per buffer provides an initial configuration for measurement. No physical latency claim follows from those settings.
+
+GitHub Actions 50722756993 passed ALSA file and null plugin checks (128-frame period, 384-frame buffer), verified mute, stereo gain and missing-device handling, and exercised the HTTPS mixer through a container restart. The LAN regression suite passed in 50722756987. Actual HDA negotiation, stability and acoustic performance still require the NUC and speakers.
+
 ## 2026-12-20 · first engineering build
 
 Apple Silicon Mac, Android Studio with JBR 21, SDK platform 36.1, ADB 37 and Git were present. Added Gradle 8.14.3 wrapper, SDK 36, build tools 35, NDK r27 and CMake 3.22.1 using existing SDK licences. No physical devices reported by ADB. Hardware model, routes, capture quality, network performance and acoustic latency remain unknown.

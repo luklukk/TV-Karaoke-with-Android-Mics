@@ -19,11 +19,19 @@ case "${1:-}" in
                 exit 1
             fi
         done
-        compose up -d --build receiver
+        case "${2:---build}" in
+            --build|--no-build) compose up -d "${2:---build}" receiver ;;
+            *) echo "Usage: $0 up [--no-build]" >&2; exit 2 ;;
+        esac
         for i in $(seq 1 30); do
-            if compose exec -T receiver python3 -c 'import socket, pathlib, urllib.parse
-url = urllib.parse.urlsplit(pathlib.Path("/state/.local/state/roommic-lan/link").read_text().splitlines()[1])
-socket.create_connection((url.hostname,url.port),1).close()' 2>/dev/null; then
+            if compose exec -T receiver python3 -c 'import hashlib, http.client, pathlib, ssl, urllib.parse
+cert, link = pathlib.Path("/state/.local/state/roommic-lan/link").read_text().splitlines()
+url = urllib.parse.urlsplit(link)
+client = http.client.HTTPSConnection(url.hostname, url.port, timeout=2, context=ssl._create_unverified_context())
+client.connect()
+if hashlib.sha256(client.sock.getpeercert(True)).hexdigest().upper() != cert.split()[-1]: raise SystemExit(1)
+client.request("POST","/service/status","",{"Origin":"https://"+url.netloc,"X-RoomMic":url.fragment})
+if client.getresponse().status != 200: raise SystemExit(1)' 2>/dev/null; then
                 link
                 exit 0
             fi
