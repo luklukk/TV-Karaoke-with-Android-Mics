@@ -13,12 +13,17 @@ struct OutputStats {
     int64_t gap_us;
     int64_t delay_us;
     uint64_t callbacks;
+    const char* backend = "PipeWire";
+    unsigned buffer = 0;
+    uint64_t xruns = 0;
 };
 
 inline std::string panel_snapshot(ReceiverCore& core, const OutputStats& audio, int64_t now) {
     std::ostringstream out;
     out << "{\"state\":\"" << audio.state << "\",\"burst\":" << audio.burst
         << ",\"gap_us\":" << audio.gap_us << ",\"delay_us\":" << audio.delay_us
+        << ",\"backend\":\"" << audio.backend << "\",\"buffer\":" << audio.buffer
+        << ",\"xruns\":" << audio.xruns
         << ",\"callbacks\":" << audio.callbacks << ",\"bad\":" << core.bad_packets()
         << ",\"target\":" << core.target_ms() << ",\"live\":" << core.master_live()
         << ",\"master\":" << std::lround(core.master_level()*100)

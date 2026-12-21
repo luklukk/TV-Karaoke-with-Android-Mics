@@ -19,6 +19,8 @@ import time
 
 from web import Panel, ENGINE
 
+DOCKER = os.environ.get("ROOMMIC_DOCKER") == "1"
+
 PRIVATE = tuple(
     IPv4Network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
 )
@@ -160,6 +162,19 @@ class Room:
             self.thread.join(timeout=2)
 
 
+def docker_check():
+    import manage
+    import urllib.request
+
+    revision = os.environ.get("ROOMMIC_REVISION", "unknown")
+    if revision == "unknown":
+        raise ValueError("Build from a git checkout")
+    url = f"https://api.github.com/repos/{manage.REPO}/commits/main"
+    with urllib.request.urlopen(url, timeout=8) as response:
+        latest = json.load(response)["sha"]
+    return {"latest": latest[:12], "available": latest != revision}
+
+
 class RemotePanel(Panel):
     def service_request(self):
         # Panel.do_POST has already checked the host, origin and private link.
@@ -176,6 +191,10 @@ class RemotePanel(Panel):
                     import manage
 
                     try:
+                        if DOCKER:
+                            server.result = docker_check()
+                            server.next_check = time.monotonic() + 60
+                            return self.reply(server.result)
                         newest = manage.latest()
                         server.result = {
                             "latest": newest,
@@ -278,6 +297,9 @@ class LanMixer(ThreadingHTTPServer):
 
         self.version = manage.version(manage.BASE)
         self.channel = manage.PREFIX
+        if DOCKER:
+            self.channel = "docker"
+            self.version = os.environ.get("ROOMMIC_REVISION", "unknown")[:12]
         self.slots = threading.BoundedSemaphore(32)
         super().__init__((host, port), RemotePanel)
         self.authority = (
@@ -289,8 +311,10 @@ class LanMixer(ThreadingHTTPServer):
     def managed(self):
         return bool(
             self.monitor
-            and os.environ.get("NOTIFY_SOCKET")
-            and os.environ.get("INVOCATION_ID")
+            and (
+                DOCKER
+                or (os.environ.get("NOTIFY_SOCKET") and os.environ.get("INVOCATION_ID"))
+            )
         )
 
     def status(self):
@@ -421,7 +445,7 @@ def main():
                         or not room.info
                     ):
                         parser.error(
-                            "Receiver did not start. Check PipeWire and quit any other receiver."
+                            "Receiver did not start. Check audio device access and quit any other receiver."
                         )
                 if args.service:
                     with room.changed:
@@ -434,7 +458,11 @@ def main():
                             parser.error("No receiver status received")
                     server.monitor = daemon_state.Monitor(server, fingerprint)
                     print(
-                        "RoomMic ready. Run roommic-service link as the audio user.",
+                        (
+                            "RoomMic ready. Run linux/docker/roommic link."
+                            if DOCKER
+                            else "RoomMic ready. Run roommic-service link as the audio user."
+                        ),
                         flush=True,
                     )
                 else:

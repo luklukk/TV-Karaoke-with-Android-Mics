@@ -36,6 +36,7 @@ function showService(info) {
   serviceButton.textContent = info.managed ? "Service" : "Updates";
   $("#serviceKind").textContent = info.managed ? "RoomMic service" : "Foreground receiver";
   $("#version").textContent = (info.channel === "lan-v" ? "LAN " : "RoomMic ") + info.version;
+  if (info.channel === "docker") $("#version").textContent = "Docker · " + info.version;
   restart.hidden = !info.managed;
   restart.disabled = false;
   checkUpdate.disabled = false;
@@ -52,11 +53,15 @@ checkUpdate.onclick = async () => {
   const release = $("#release");
   checkUpdate.disabled = true;
   release.hidden = true;
-  result.textContent = "Checking GitHub for stable releases…";
+  result.textContent = current.channel === "docker" ? "Checking GitHub main…" : "Checking GitHub for stable releases…";
   try {
     const data = await serviceRequest("check", {"X-RoomMic-Instance": current.instance});
     if (current !== service) return;
-    if (data.available) {
+    if (current.channel === "docker") {
+      result.textContent = data.available ?
+        "GitHub main differs (" + data.latest + "). To update, run git pull --ff-only and linux/docker/roommic up on the host." :
+        "Running the latest commit on main.";
+    } else if (data.available) {
       result.textContent = "Version " + data.latest + " is available. " +
         (current.managed ? "For automatic updates, stop phone senders and close all mixers before the scheduled check." : "");
       release.href = "https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/tag/" + current.channel + data.latest;
@@ -225,7 +230,7 @@ function render(d) {
   $("#mode").classList.toggle("on", Boolean(d?.live));
   $("#status").textContent = d ? (shared ? "Shared LAN room" : "Receiver running") : "Offline";
   $("#status").classList.toggle("on", Boolean(d));
-  $("#output").textContent = d ? "PipeWire · " + d.state : "—";
+  $("#output").textContent = d ? (d.backend || "PipeWire") + " · " + d.state : "—";
   $("#panic").disabled = target.disabled = !d;
   if (document.activeElement !== target) target.value = d?.target || "";
   for (let i=0; i<4; i++) strips[i](d?.channels[i], d);
@@ -233,7 +238,8 @@ function render(d) {
   const delay = d?.delay_us >= 0 ? (d.delay_us/1000).toFixed(2) + " ms" : "unknown";
   $("#audio").textContent = d ? $("#audio").dataset.request + " · " + d.burst +
     " frames actual · " + (d.gap_us/1000).toFixed(2) + " ms callback gap · " +
-    delay + " PipeWire delay · " + d.bad + " rejected packets" : "";
+    (d.backend === "ALSA" ? d.buffer + " buffer frames · " + d.xruns + " xruns · " + delay + " ALSA delay" :
+      delay + " PipeWire delay") + " · " + d.bad + " rejected packets" : "";
 }
 function reveal() {
   $("#code").textContent = !roomCode ? "—" : hidden ? "•••-•••" : roomCode;

@@ -1,0 +1,39 @@
+#!/bin/sh
+# Run from any directory in a Linux checkout. No sudo, host writes or Docker socket in the container.
+set -eu
+cd "$(dirname "$0")/../.."
+export ROOMMIC_PCM="${ROOMMIC_PCM:-/dev/snd/pcmC0D0p}"
+export ROOMMIC_CONTROL="${ROOMMIC_CONTROL:-/dev/snd/controlC0}"
+export AUDIO_GID="$(stat -c %g "$ROOMMIC_PCM" 2>/dev/null || echo 65534)"
+export ROOMMIC_REVISION="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+compose() { docker compose -f compose.yaml "$@"; }
+link() {
+    compose exec -T receiver cat /state/.local/state/roommic-lan/link
+}
+case "${1:-}" in
+    build) compose build receiver ;;
+    up)
+        for file in "$ROOMMIC_CONTROL" "$ROOMMIC_PCM"; do
+            if [ ! -c "$file" ] || [ "$(stat -c %g "$file")" != "$AUDIO_GID" ] || [ "$AUDIO_GID" = 0 ]; then
+                echo "Check ALSA device paths and audio group permissions: $file" >&2
+                exit 1
+            fi
+        done
+        compose up -d --build receiver
+        for i in $(seq 1 30); do
+            if compose exec -T receiver python3 -c 'import socket, pathlib, urllib.parse
+url = urllib.parse.urlsplit(pathlib.Path("/state/.local/state/roommic-lan/link").read_text().splitlines()[1])
+socket.create_connection((url.hostname,url.port),1).close()' 2>/dev/null; then
+                link
+                exit 0
+            fi
+            sleep 1
+        done
+        compose logs --tail 20 receiver
+        exit 1 ;;
+    link) link ;;
+    logs) compose logs --tail 40 receiver ;;
+    down) compose down ;;
+    status) compose ps ;;
+    *) echo "Usage: $0 build|up|link|logs|status|down" >&2; exit 2 ;;
+esac

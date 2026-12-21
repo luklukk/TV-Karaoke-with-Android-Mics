@@ -1,10 +1,14 @@
-// RoomMic multi-channel Linux PipeWire receiver (Ubuntu 24.04+).
+// RoomMic multi-channel Linux receiver (PipeWire or direct ALSA).
 // Uses the same encrypted UDP protocol and queue.h engine as Android RoomMic.
 #include "core.h"
 #include "panel.h"
 
+#ifdef ROOMMIC_ALSA
+#include "alsa.h"
+#else
 #include <pipewire/pipewire.h>
 #include <spa/param/audio/format-utils.h>
+#endif
 #include <openssl/rand.h>
 
 #include <arpa/inet.h>
@@ -90,7 +94,17 @@ std::string detect_lan_ip(std::string* out_iface = nullptr) {
     return best_ip;
 }
 
+#ifdef ROOMMIC_ALSA
+using AudioEngine = roommic::AlsaOutput;
+constexpr const char* backend = "ALSA";
+#else
+constexpr const char* backend = "PipeWire";
 struct AudioEngine {
+    const char* status() const {
+        return pw_stream_state_as_string(static_cast<pw_stream_state>(state.load()));
+    }
+    unsigned buffer_frames = 0;
+    std::atomic<uint64_t> xruns{0};
     roommic::ReceiverCore* core = nullptr;
     pw_thread_loop* loop = nullptr;
     pw_stream* stream = nullptr;
@@ -99,7 +113,7 @@ struct AudioEngine {
     std::atomic<int> state{PW_STREAM_STATE_UNCONNECTED};
     std::atomic<uint32_t> burst_frames{0};
     std::atomic<int64_t> callback_gap_us{0};
-    std::atomic<int64_t> pw_delay_us{-1};
+    std::atomic<int64_t> delay_us{-1};
     std::atomic<uint64_t> callbacks{0};
     int64_t last_cb_ns = 0;
 
@@ -143,7 +157,7 @@ struct AudioEngine {
         if (pw_stream_get_time_n(self->stream, &t, sizeof(t)) == 0 && t.rate.denom > 0) {
             const int64_t delay_us =
                 (int64_t(t.delay) * 1'000'000LL * int64_t(t.rate.num)) / int64_t(t.rate.denom);
-            self->pw_delay_us.store(delay_us);
+            self->delay_us.store(delay_us);
         }
 
         self->core->render(dst, n);
@@ -253,6 +267,8 @@ struct AudioEngine {
     }
 };
 
+#endif
+
 pid_t start_mdns_advertisement() {
     const char* candidates[] = {"/usr/bin/avahi-publish-service", "/usr/local/bin/avahi-publish-service"};
     const char* exe = nullptr;
@@ -311,8 +327,8 @@ void print_usage(const char* argv0) {
     printf("Usage: %s [options]\n"
            "  --bind <IP>       Private LAN IPv4 to bind (default: auto-detect, prefers Ethernet)\n"
            "  --target <ms>     Receive queue target in ms, 2..80 (default: 12)\n"
-           "  --quantum <fr>    PipeWire requested quantum at 48 kHz: 64, 96, 128, 256, 512 (default: 128)\n"
-           "  --sink <name>     PipeWire target sink node.name (default: system default sink)\n"
+           "  --quantum <fr>    Requested period/quantum at 48 kHz: 64, 96, 128, 256, 512 (default: 128)\n"
+           "  --sink <name>     Output name (ALSA default hw:PCH,0 or default PipeWire sink)\n"
            "  --master <pct>    Initial unmuted master level %%, 1..100 (default: 25; starts muted)\n"
            "  --key <code>      Use explicit room code (4-20 chars, e.g. K7P-4M9) or 32-hex key (default: random 6-char code)\n"
            "  --seconds <sec>   Auto-stop after N seconds (default: 0 = run until quit)\n"
@@ -323,13 +339,12 @@ void print_usage(const char* argv0) {
 }
 
 void print_status(double elapsed_s, roommic::ReceiverCore& core, AudioEngine& audio, int64_t now_ns) {
-    const int st = audio.state.load();
-    const char* st_name = pw_stream_state_as_string(static_cast<pw_stream_state>(st));
-    const int64_t delay_us = audio.pw_delay_us.load();
-    printf("[%.1fs] pw=%s burst=%u gap=%lldus delay=%.2fms target=%ums master=%s(%d%%) bad=%llu",
+    const char* st_name = audio.status();
+    const int64_t delay_us = audio.delay_us.load();
+    printf("[%.1fs] output=%s burst=%u gap=%lldus delay=%.2fms target=%ums master=%s(%d%%) bad=%llu",
            elapsed_s,
            st_name,
-           audio.burst_frames.load(),
+           unsigned(audio.burst_frames),
            static_cast<long long>(audio.callback_gap_us.load()),
            delay_us >= 0 ? (double(delay_us) / 1000.0) : -1.0,
            core.target_ms(),
@@ -509,6 +524,7 @@ int main(int argc, char** argv) {
     signal(SIGTERM, handle_signal);
     signal(SIGHUP, handle_signal);
 
+#ifndef ROOMMIC_ALSA
     // Allow running via `sudo -iu <desktop-user>` over SSH when XDG_RUNTIME_DIR wasn't preserved.
     const char* xdg = getenv("XDG_RUNTIME_DIR");
     if (!xdg || !*xdg) {
@@ -522,9 +538,12 @@ int main(int argc, char** argv) {
     }
 
     pw_init(&argc, &argv);
+#endif
     AudioEngine audio;
     if (!audio.start(&core, quantum, sink_name)) {
+#ifndef ROOMMIC_ALSA
         pw_deinit();
+#endif
         close(fd);
         return 1;
     }
@@ -550,8 +569,8 @@ int main(int argc, char** argv) {
                 g_stop = 1;
         }
     } else {
-        printf("RoomMic Linux PipeWire receiver · 48 kHz · %zu channels · quantum %u (%.2f ms) · target %u ms · MUTED\n",
-               roommic::kMaxChannels, quantum, double(quantum) / 48.0, target_ms);
+        printf("RoomMic Linux %s receiver · 48 kHz · %zu channels · quantum %u (%.2f ms) · target %u ms · MUTED\n",
+               backend, roommic::kMaxChannels, quantum, double(quantum) / 48.0, target_ms);
         if (!sink_name.empty()) {
             printf("Sink    : %s\n", sink_name.c_str());
         }
@@ -574,7 +593,15 @@ int main(int argc, char** argv) {
     int64_t next_report_ns = start_ns + (panel ? 0 : 1'000'000'000LL);
     uint8_t packet[1024];
 
+    int result = 0;
     while (!g_stop) {
+#ifdef ROOMMIC_ALSA
+        if (int failure = audio.failure.load()) {
+            fprintf(stderr, "ALSA playback failed: %s\n", snd_strerror(failure));
+            result = 1;
+            break;
+        }
+#endif
         const int64_t now = monotonic_ns();
         core.flush_timeouts(now);
 
@@ -585,10 +612,10 @@ int main(int argc, char** argv) {
         if (panel && now-last_control_ns > 4'000'000'000LL) break;
         if (panel && now >= next_report_ns) {
             // One atomic pipe write. Skip stale frames if the desktop is busy.
-            const auto state = static_cast<pw_stream_state>(audio.state.load());
             const auto snapshot = roommic::panel_snapshot(core, {
-                pw_stream_state_as_string(state), audio.burst_frames.load(),
-                audio.callback_gap_us.load(), audio.pw_delay_us.load(), audio.callbacks.load()
+                audio.status(), audio.burst_frames,
+                audio.callback_gap_us.load(), audio.delay_us.load(), audio.callbacks.load(),
+                backend, audio.buffer_frames, audio.xruns.load()
             }, now);
             if (snapshot.size() > 4096) break;
             const auto n = write(STDOUT_FILENO, snapshot.data(), snapshot.size());
@@ -712,8 +739,10 @@ int main(int argc, char** argv) {
     core.set_master_live(false);
     stop_mdns_advertisement(mdns_pid);
     audio.stop();
+#ifndef ROOMMIC_ALSA
     pw_deinit();
+#endif
     close(fd);
     if (!panel) puts("RoomMic Linux receiver stopped.");
-    return 0;
+    return result;
 }

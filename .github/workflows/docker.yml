@@ -1,0 +1,53 @@
+name: Docker ALSA receiver
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'linux/**'
+      - 'app/src/main/cpp/queue.h'
+      - 'tools/alsa_test.cpp'
+      - 'tools/docker_test.py'
+      - 'compose.yaml'
+      - '.github/workflows/docker.yml'
+permissions:
+  contents: read
+jobs:
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and test ALSA playback
+        run: |
+          linux/docker/roommic build
+          docker build -t roommic-build --target build -f linux/docker/Dockerfile .
+          docker run --rm -v "$PWD/tools:/src/tools:ro" roommic-build sh -ec '
+            g++ -std=c++20 -pthread tools/alsa_test.cpp -lasound -lcrypto -o /tmp/test
+            /tmp/test
+          '
+      - name: Test container with virtual ALSA output and private bridge
+        run: |
+          docker run -d --name test --read-only --tmpfs /tmp --init --cap-drop ALL \
+            --security-opt no-new-privileges --restart unless-stopped \
+            -v identity:/state -v "$PWD/tools/docker_test.py:/test.py:ro" roommic-alsa:local --sink null
+          trap 'docker logs test; docker rm -f test' EXIT
+          for i in {1..30}; do
+            docker exec test test -s /state/.local/state/roommic-lan/link && break
+            sleep 1
+          done
+          docker exec test python3 /test.py restart
+          for i in {1..30}; do
+            if [ "$(docker inspect -f '{{.RestartCount}}' test)" = 1 ]; then break; fi
+            sleep 1
+          done
+          sleep 2
+          docker exec test python3 /test.py
+      - name: Save tested amd64 image
+        run: docker save roommic-alsa:local | gzip -1 > roommic-alsa-amd64.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: roommic-alsa-amd64
+          path: roommic-alsa-amd64.tar.gz
+          retention-days: 14

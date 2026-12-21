@@ -1,0 +1,7 @@
+**
+!app/src/main/cpp/queue.h
+!linux/receiver.cpp
+!linux/*.h
+!linux/*.py
+!linux/VERSION
+!linux/ui/*
