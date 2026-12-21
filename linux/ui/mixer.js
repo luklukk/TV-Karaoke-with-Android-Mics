@@ -32,6 +32,8 @@ async function serviceRequest(path, extra = {}) {
 
 function showService(info) {
   service = info;
+  $("#routes").hidden = !(info.onDemand && info.backend === "pipewire");
+  if (!$("#routes").hidden) checkRoutes();
   serviceButton.hidden = false;
   serviceButton.textContent = info.managed ? "Service" : "Updates";
   $("#serviceKind").textContent = info.managed ? "RoomMic service" : "Foreground receiver";
@@ -41,6 +43,30 @@ function showService(info) {
   restart.disabled = false;
   checkUpdate.disabled = false;
 }
+
+async function checkRoutes() {
+  const button = $("#checkRoutes"), status = $("#routeStatus"), list = $("#routeList");
+  if (!service || button.disabled || $("#routes").hidden) return;
+  button.disabled = true;
+  list.replaceChildren();
+  status.textContent = "Checking host playback links…";
+  try {
+    const data = await serviceRequest("audio", {"X-RoomMic-Instance": service.instance});
+    status.textContent = data.message;
+    status.classList.toggle("warn", !data.outputs.some(s => !s.dummy) ||
+      data.outputs.some(s => s.dummy && s.clients.length));
+    for (const sink of data.outputs) {
+      const item = document.createElement("div");
+      item.textContent = sink.label + " · " + (sink.clients.join(" + ") || "No active streams");
+      list.append(item);
+    }
+  } catch {
+    status.textContent = "Output check unavailable. Retry or check PipeWire on the host.";
+  } finally {
+    button.disabled = false;
+  }
+}
+$("#checkRoutes").onclick = checkRoutes;
 
 serviceButton.onclick = () => {
   servicePanel.hidden = !servicePanel.hidden;
@@ -243,7 +269,11 @@ applyAudio.onclick = () => {
 };
 adaptive.onchange = () => command("j " + Number(adaptive.checked), "adaptive");
 
+$("#pwAdaptive").onchange = e => command("j " + Number(e.target.checked), "adaptive");
+
 function renderAudio(d) {
+  $("#pwJitter").hidden = !(service?.onDemand && d?.backend === "PipeWire");
+  $("#pwAdaptive").checked = Boolean(d?.adaptive);
   $("#alsa").hidden = !d || d.backend !== "ALSA" || !d.requested;
   if ($("#alsa").hidden) {
     geometry = null;
@@ -363,6 +393,7 @@ function lobby(show) {
   $("#lobby").hidden = !show;
   $("#hostRoom").disabled = false;
   if (show) $("#status").textContent = "Ready";
+  if (!$("#routes").hidden) setTimeout(checkRoutes, 600);
 }
 $("#hostRoom").onclick = () => start(true);
 
@@ -380,7 +411,9 @@ async function start(explicit = false) {
     });
     if (service?.onDemand && response.status === 409) return;
     if (service?.onDemand && response.status === 503)
-      throw Error("Audio unavailable. Close other players using the output and try again.");
+      throw Error(service.backend === "pipewire" ?
+        "Cannot open PipeWire. Check the output and the user session on the host." :
+        "Audio unavailable. Close other players using the output and try again.");
     if (response.status === 409) throw Error("Another mixer tab is open. Close it, then try again.");
     if (response.status === 403) throw Error("Open the full private link printed by the launcher.");
     if (!response.ok) throw Error("Cannot start receiver. Check the native build.");

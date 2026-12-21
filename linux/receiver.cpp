@@ -539,7 +539,7 @@ int main(int argc, char** argv) {
 
     pw_init(&argc, &argv);
 #endif
-#ifdef ROOMMIC_ALSA
+#if defined(ROOMMIC_ALSA) || defined(ROOMMIC_SHARED)
     core.set_adaptive(true);
 #endif
     AudioEngine audio;
@@ -604,6 +604,11 @@ int main(int argc, char** argv) {
             result = 1;
             break;
         }
+#elif defined(ROOMMIC_SHARED)
+        if (audio.state.load() == PW_STREAM_STATE_ERROR) {
+            result = 1;
+            break;
+        }
 #endif
         const int64_t now = monotonic_ns();
         core.flush_timeouts(now);
@@ -655,7 +660,10 @@ int main(int argc, char** argv) {
                 char extra;
                 if (sscanf(line.c_str(), "a %u %u %c", &period, &count, &extra) == 2)
                     audio.resize(core, period, count);
-                else if (line == "j 0" || line == "j 1")
+                else
+#endif
+#if defined(ROOMMIC_ALSA) || defined(ROOMMIC_SHARED)
+                if (line == "j 0" || line == "j 1")
                     core.set_adaptive(line == "j 1");
                 else
 #endif

@@ -1,4 +1,4 @@
-name: Docker ALSA receiver
+name: Docker audio receiver
 on:
   workflow_dispatch:
   push:
@@ -6,6 +6,7 @@ on:
       - 'linux/**'
       - 'app/src/main/cpp/queue.h'
       - 'tools/alsa_test.cpp'
+      - 'tools/pipewire_mix_test.*'
       - 'tools/jitter_test.cpp'
       - 'tools/docker_test.py'
       - 'tools/room_lifecycle_test.py'
@@ -40,9 +41,9 @@ jobs:
           '
       - name: Test container with virtual ALSA output and private bridge
         run: |
-          docker run -d --name test --read-only --tmpfs /tmp --init --cap-drop ALL \
+          docker run -d -e ROOMMIC_AUDIO=alsa --name test --read-only --tmpfs /tmp --init --cap-drop ALL \
             --security-opt no-new-privileges --restart unless-stopped \
-            -v identity:/state -v "$PWD/tools/docker_test.py:/test.py:ro" roommic-alsa:local --sink null
+            -v identity:/state -v "$PWD/tools/docker_test.py:/test.py:ro" roommic:local --sink null
           trap 'docker logs test; docker rm -f test' EXIT
           for i in {1..30}; do
             docker exec test test -s /state/.local/state/roommic-lan/link && break
@@ -56,20 +57,27 @@ jobs:
           done
           sleep 2
           docker exec test python3 /test.py
+      - name: Verify concurrent host playback through shared PipeWire
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends pipewire pipewire-pulse wireplumber pulseaudio-utils dbus-daemon
+          dbus-run-session -- bash tools/pipewire_mix_test.sh
       - name: Save tested amd64 image
         run: |
           mkdir -p build/portable
-          cp linux/docker/{compose.yaml,roommic,README.md} build/portable/
+          cp linux/docker/{compose.yaml,compose.alsa.yaml,roommic,README.md} build/portable/
           cd build/portable
-          docker save roommic-alsa:local | gzip -1 > roommic-alsa-amd64.tar.gz
-          AUDIO_GID=29 docker compose config --quiet
+          docker save roommic:local | gzip -1 > roommic-amd64.tar.gz
+          docker compose config --quiet
+          AUDIO_GID=29 docker compose -f compose.alsa.yaml config --quiet
           sh -n roommic
       - uses: actions/upload-artifact@v6
         with:
-          name: roommic-alsa-amd64
+          name: roommic-amd64
           path: |
-            build/portable/roommic-alsa-amd64.tar.gz
+            build/portable/roommic-amd64.tar.gz
             build/portable/compose.yaml
+            build/portable/compose.alsa.yaml
             build/portable/roommic
             build/portable/README.md
           retention-days: 14

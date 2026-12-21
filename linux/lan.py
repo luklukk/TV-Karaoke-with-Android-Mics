@@ -21,6 +21,9 @@ from web import Panel, ENGINE
 import mic_bridge
 
 DOCKER = os.environ.get("ROOMMIC_DOCKER") == "1"
+AUDIO_BACKEND = os.environ.get("ROOMMIC_AUDIO", "pipewire") if DOCKER else "pipewire"
+if DOCKER and AUDIO_BACKEND == "alsa":
+    ENGINE = ENGINE.with_name("roommic-alsa")
 AUDIO_PORT = 41748
 DISCOVERY_PORT = 41747
 DISCOVERY_PROBE = b"ROOMMIC?"
@@ -194,6 +197,14 @@ class RemotePanel(Panel):
             return self.reply(server.status())
         if self.headers.get("X-RoomMic-Instance") != server.instance:
             return self.send_error(409)
+        if self.path == "/service/audio" and DOCKER and AUDIO_BACKEND == "pipewire":
+            import routes
+            if not server.checking.acquire(blocking=False):
+                return self.send_error(429)
+            try:
+                return self.reply(routes.read_routes())
+            finally:
+                server.checking.release()
         if self.path == "/service/check":
             if not server.checking.acquire(blocking=False):
                 return self.send_error(429)
@@ -414,6 +425,7 @@ class LanMixer(ThreadingHTTPServer):
             "instance": self.instance,
             "managed": self.managed,
             "onDemand": self.on_demand,
+            "backend": AUDIO_BACKEND,
             "active": room is not None and not room.ended,
             "version": self.version,
             "channel": self.channel,

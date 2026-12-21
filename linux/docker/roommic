@@ -13,29 +13,50 @@ export ROOMMIC_PCM="${ROOMMIC_PCM:-/dev/snd/pcmC0D0p}"
 export ROOMMIC_CONTROL="${ROOMMIC_CONTROL:-/dev/snd/controlC0}"
 export AUDIO_GID="$(stat -c %g "$ROOMMIC_PCM" 2>/dev/null || echo 65534)"
 export ROOMMIC_REVISION="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
-compose() { docker compose -f compose.yaml "$@"; }
+export ROOMMIC_SOCKET="${ROOMMIC_SOCKET:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pipewire-0}"
+export ROOMMIC_SOCKET_GID="$(stat -c %g "$ROOMMIC_SOCKET" 2>/dev/null || echo 65534)"
+backend=${ROOMMIC_AUDIO:-pipewire}
+case "$backend" in
+    pipewire) config=compose.yaml ;;
+    alsa) config=compose.alsa.yaml ;;
+    *) echo "Use ROOMMIC_AUDIO=pipewire or alsa" >&2; exit 2 ;;
+esac
+if [ "$bundle" = 0 ]; then config="linux/docker/$config"; fi
+compose() { docker compose -f "$config" "$@"; }
+build() { docker compose -f compose.yaml build receiver; }
 link() {
     compose exec -T receiver cat /state/.local/state/roommic-lan/link
 }
 case "${1:-}" in
     build)
         if [ "$bundle" = 1 ]; then echo "Use 'sh roommic up' with the prebuilt image." >&2; exit 2; fi
-        compose build receiver ;;
+        build ;;
     up)
-        for file in "$ROOMMIC_CONTROL" "$ROOMMIC_PCM"; do
-            if [ ! -c "$file" ] || [ "$(stat -c %g "$file")" != "$AUDIO_GID" ] || [ "$AUDIO_GID" = 0 ]; then
-                echo "Check ALSA device paths and audio group permissions: $file" >&2
+        if [ "$backend" = pipewire ]; then
+            if [ ! -S "$ROOMMIC_SOCKET" ]; then
+                echo "No PipeWire socket at $ROOMMIC_SOCKET. Run as the Chromium user and start PipeWire first." >&2
                 exit 1
             fi
-        done
-        if [ "$bundle" = 1 ]; then
-            if [ "${2:-}" != --no-build ]; then docker load -i roommic-alsa-amd64.tar.gz; fi
-            set -- up --no-build
+            if [ "$ROOMMIC_SOCKET_GID" = 0 ]; then
+                echo "Choose a non-root user PipeWire socket." >&2
+                exit 1
+            fi
+        else
+            for file in "$ROOMMIC_CONTROL" "$ROOMMIC_PCM"; do
+                if [ ! -c "$file" ] || [ "$(stat -c %g "$file")" != "$AUDIO_GID" ] || [ "$AUDIO_GID" = 0 ]; then
+                    echo "Check ALSA device paths and audio group permissions: $file" >&2
+                    exit 1
+                fi
+            done
         fi
         case "${2:---build}" in
-            --build|--no-build) compose up -d "${2:---build}" receiver ;;
+            --build)
+                if [ "$bundle" = 1 ]; then docker load -i roommic-amd64.tar.gz; else build; fi ;;
+            --no-build) ;;
             *) echo "Usage: $0 up [--no-build]" >&2; exit 2 ;;
         esac
+        # A bind mount of a socket keeps the old inode if the user server restarts.
+        compose up -d --no-build --force-recreate receiver
         for i in $(seq 1 30); do
             if compose exec -T receiver python3 -c 'import hashlib, http.client, pathlib, ssl, urllib.parse
 cert, link = pathlib.Path("/state/.local/state/roommic-lan/link").read_text().splitlines()
@@ -52,9 +73,10 @@ if client.getresponse().status != 200: raise SystemExit(1)' 2>/dev/null; then
         done
         compose logs --tail 20 receiver
         exit 1 ;;
+    audio) compose exec -T receiver python3 routes.py ;;
     link) link ;;
     logs) compose logs --tail 40 receiver ;;
     down) compose down ;;
     status) compose ps ;;
-    *) echo "Usage: $0 build|up|link|logs|status|down" >&2; exit 2 ;;
+    *) echo "Usage: $0 build|up|audio|link|logs|status|down" >&2; exit 2 ;;
 esac

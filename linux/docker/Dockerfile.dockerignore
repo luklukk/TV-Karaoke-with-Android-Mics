@@ -5,3 +5,4 @@
 !linux/*.py
 !linux/VERSION
 !linux/ui/*
+!linux/docker/routes.py

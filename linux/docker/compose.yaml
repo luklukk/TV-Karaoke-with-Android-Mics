@@ -1,7 +1,11 @@
 name: roommic
 services:
   receiver:
-    image: roommic-alsa:local
+    image: roommic:local
+    environment:
+      ROOMMIC_AUDIO: pipewire
+      PIPEWIRE_RUNTIME_DIR: /run/roommic
+      PIPEWIRE_REMOTE: pipewire-0
     pull_policy: never
     network_mode: host
     restart: unless-stopped
@@ -12,13 +16,16 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    devices:
-      - "${ROOMMIC_CONTROL:-/dev/snd/controlC0}:${ROOMMIC_CONTROL:-/dev/snd/controlC0}:rw"
-      - "${ROOMMIC_PCM:-/dev/snd/pcmC0D0p}:${ROOMMIC_PCM:-/dev/snd/pcmC0D0p}:rw"
     group_add:
-      - "${AUDIO_GID:?Use the supplied roommic launcher or set AUDIO_GID}"
+      - "${ROOMMIC_SOCKET_GID:-65534}"
     volumes:
       - identity:/state
-    command: ["--bind", "${ROOMMIC_IP:-}", "--sink", "${ROOMMIC_SINK:-hw:0,0}", "--quantum", "${ROOMMIC_PERIOD:-128}", "--target", "${ROOMMIC_TARGET:-12}"]
+      - type: bind
+        source: ${ROOMMIC_SOCKET:-/run/user/1000/pipewire-0}
+        target: /run/roommic/pipewire-0
+        read_only: true
+        bind:
+          create_host_path: false
+    command: ["--bind", "${ROOMMIC_IP:-}", "--sink", "${ROOMMIC_SINK:-}", "--quantum", "${ROOMMIC_PERIOD:-128}", "--target", "${ROOMMIC_TARGET:-12}"]
 volumes:
   identity:

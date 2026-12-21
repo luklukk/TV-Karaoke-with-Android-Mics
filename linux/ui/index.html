@@ -49,6 +49,14 @@
     <button id="hostRoom">Start room</button>
     <p>For lyrics on the TV, open KaraFun there and enable Remote Control. Use its QR for songs and RoomMic’s Mic QR for singing.</p>
   </section>
+  <section id="routes" hidden aria-label="Shared audio">
+    <div class="serviceRow">
+      <div class="serviceInfo"><label>Shared audio</label><strong>Host PipeWire</strong></div>
+      <button id="checkRoutes">Check outputs</button>
+    </div>
+    <p id="routeStatus" role="status"></p>
+    <div id="routeList"></div>
+  </section>
   <section class="room">
     <div><label>Receiver IP</label><strong id="ip">—</strong></div>
     <div><label>Room code</label><strong id="code">—</strong> <button id="hide">Hide</button> <button id="qrBtn" hidden>Mic QR</button></div>
@@ -71,6 +79,11 @@
     <p>Applying briefly pauses playback for everyone. Check the actual buffer above, then unmute Master. Settings last until the receiver stops.</p>
     <label class="adaptive"><input id="adaptive" type="checkbox"> Adaptive jitter buffer</label>
     <p>After a dropout, each mic can add up to 8 ms to the queue target. The extra time decreases as playback stabilizes. Turn this off for fixed queue tests.</p>
+  </details>
+  <details id="pwJitter" hidden>
+    <summary>PipeWire jitter buffer</summary>
+    <label class="adaptive"><input id="pwAdaptive" type="checkbox"> Adaptive jitter buffer</label>
+    <p>Each mic can add up to 8 ms after dropouts. PipeWire manages the hardware buffer. Master controls the microphones only.</p>
   </details>
   <div class="title"><h2>Live mixer</h2><span id="count"></span><span id="mode">Master muted</span></div>
   <div id="mixer"></div>
