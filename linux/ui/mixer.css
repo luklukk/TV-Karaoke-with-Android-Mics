@@ -7,7 +7,7 @@
 * {box-sizing:border-box}
 body,h1,h2,h3,p {margin:0}
 header, .room, .title, h1, .rack, .values {display:flex;align-items:center;gap:16px}
-header {padding:17px max(3vw, (100vw - 1300px)/2);border-bottom:1px solid var(--line);background:#121923}
+header {flex-wrap:wrap;padding:17px max(3vw, (100vw - 1300px)/2);border-bottom:1px solid var(--line);background:#121923}
 h1 {font-size:24px;gap:11px;letter-spacing:-1px}
 img {width:36px}
 #status, #mode, #count {font-size:14px;font-weight:600;color:var(--muted)}
@@ -119,7 +119,7 @@ dialog .serviceRow {margin-top:22px;justify-content:flex-end}
 .qrUrl {font:13px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);word-break:break-all;margin:0 0 8px}
 .qrHint {font-size:13px;color:var(--muted);line-height:1.5;margin:0}
 
-#lobby {max-width:620px;margin:8vh auto;padding:clamp(20px,5vw,46px);border:1px solid var(--line);border-radius:20px;background:#151e2a}
+#lobby {max-width:620px;margin:5vh auto;padding:clamp(20px,5vw,46px);border:1px solid var(--line);border-radius:20px;background:#151e2a}
 #lobby h2 {font-size:clamp(26px,4vw,36px)}
 #lobby p {color:var(--muted)}
 #hostRoom {margin:22px 0 8px;width:100%;padding:16px;background:var(--mint);color:#0d121a;border:0;font-size:20px}
@@ -131,3 +131,15 @@ body.idle main > :is(.room,.title,#mixer,details),body.idle #panic,body.idle #ru
 #routes .warn {color:var(--red)}
 body.idle #routes {max-width:620px;margin:16px auto}
 body.idle #lobby {margin-bottom:0}
+
+body.idle #lobby,body.idle #routes {width:100%}
+body.idle #lobby h2 {letter-spacing:-.035em}
+body.idle #lobby p {line-height:1.55}
+#sharedTip {font-size:14px}
+@media(max-width:760px) {
+  body:not(.idle) #karafun {display:none}
+  .room strong {overflow-wrap:anywhere}
+  .room>div {min-width:0}
+  #panic {margin-left:auto}
+  #run {margin-left:0}
+}

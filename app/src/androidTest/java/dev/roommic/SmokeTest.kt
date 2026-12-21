@@ -41,6 +41,7 @@ class SmokeTest {
             Thread.sleep(600)
             assertFalse(rx.status.contains("PCM"))
             assertNull(bad.failure)
+            assertFalse(bad.hasReceipt())
             bad.shutdown()
             tx.start()
             waitUntil{tx.status.contains("RTT")}
@@ -53,6 +54,9 @@ class SmokeTest {
             Audio.stats(levels)
             assertEquals(8000,levels[0])
             assertEquals(16000,levels[1])
+            assertTrue(tx.hasReceipt())
+            tx.shutdown()
+            waitUntil { !tx.hasReceipt() }
         }finally{
             tx.shutdown()
             second.shutdown()

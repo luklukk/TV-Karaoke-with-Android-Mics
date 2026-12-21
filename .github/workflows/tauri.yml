@@ -3,9 +3,12 @@ on:
   workflow_dispatch:
   push:
     paths:
+      - 'app/src/main/cpp/queue.h'
       - 'linux/tauri/**'
       - 'linux/*.py'
       - 'linux/unified.sh'
+      - 'linux/VERSION'
+      - 'linux/roommic.desktop'
       - 'linux/service/**'
       - 'tools/unified*'
       - 'linux/ui/**'
@@ -36,7 +39,7 @@ jobs:
           restore-keys: tauri-noble-${{ hashFiles('linux/tauri/Cargo.toml') }}-
       - name: Compile and package
         run: |
-          bash linux/desktop.sh
+          bash linux/unified.sh
           linux/package-lan.sh
           dpkg-deb -x build/roommic_*.deb build/unpacked
           cmp build/roommic-*-linux-amd64 build/unpacked/usr/bin/roommic

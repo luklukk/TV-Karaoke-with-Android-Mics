@@ -65,6 +65,19 @@ int main() {
     ch.assign(2,1,1,96,0);
     feed(0);
     assert(ch.effective==384);
+    // An incomplete packet window from the previous singer cannot prime a new one.
+    core.set_channel_gain(0, 1.5f);
+    core.set_channel_muted(0, true);
+    std::fill_n(block, 96, 24000);
+    ch.queue.push(block, 96, 1);
+    ch.assign(3, 2, 1, 480, 0);
+    assert(!ch.muted && ch.gain == 0.75f);
+    int16_t quiet[480]{};
+    ch.queue.push(quiet, 480, 1);
+    std::fill_n(mix, 96, 0.0f);
+    ch.mix(mix, 96, 576, true);
+    assert(ch.queue.depth() == 480 && !ch.queue.playing);
+    for (float x : mix) assert(x == 0);
     const auto snapshot=panel_snapshot(core,{"streaming",96,2000,4000,1},0);
     assert(snapshot.find("\"empty\":0,\"full\":0,\"skipped\":0")!=std::string::npos);
     puts("Bounded reserve, stable release and session counters passed");

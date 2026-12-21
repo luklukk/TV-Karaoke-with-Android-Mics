@@ -110,12 +110,18 @@ struct ChannelSlot {
     Queue queue;
     // The packet thread publishes a new epoch on slot reuse. Only the audio
     // consumer updates the reserve, which is measured in 48 kHz frames.
-    std::atomic<unsigned> epoch{0}, effective{0};
+    std::atomic<unsigned> epoch{0}, boundary{0}, effective{0};
     unsigned initial_empty = 0, initial_full = 0, initial_skipped = 0;
     unsigned seen_epoch = 0, base = 0, reserve = 0, stable = 0;
 
     void mix(float* mono, unsigned n, unsigned floor, bool adaptive) {
         const unsigned current = epoch.load();
+        const unsigned start = boundary.load();
+        const unsigned end = queue.write.load();
+        // Skip a callback during reassignment. Never consume the next singer
+        // using the previous singer's window or rewind the consumer cursor.
+        if ((current & 1u) || epoch.load() != current) return;
+        if (seen_epoch != current) queue.restartAt(start);
         if (seen_epoch != current || base != floor || !adaptive) {
             reserve = stable = 0;
             base = floor;
@@ -124,7 +130,7 @@ struct ChannelSlot {
         const unsigned target = std::max(n, floor + reserve);
         effective.store(target);
         const unsigned before = queue.starve.load();
-        queue.mix(mono, n, target, true);
+        queue.mixUntil(mono, n, target, true, end);
         if (!adaptive) return;
         if (queue.starve.load() != before) {
             // Re-prime only after a real starvation. Never chase an entire
@@ -161,6 +167,12 @@ struct ChannelSlot {
     std::atomic<bool> muted{false};
 
     void assign(uint64_t id, uint32_t ip, uint16_t port, int frame_count, uint32_t first_seq) {
+        ++epoch;
+        boundary.store(queue.write.load());
+        queue.peak.store(0);
+        gain.store(0.75f);
+        muted.store(false);
+        queue.level.store(0.75f);
         initial_empty = queue.starve.load();
         initial_full = queue.overflow.load();
         initial_skipped = queue.skipped.load();

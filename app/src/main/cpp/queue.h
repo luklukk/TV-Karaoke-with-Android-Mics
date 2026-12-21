@@ -42,7 +42,17 @@ struct Queue {
         return n;
     }
     void mix(float* dst,unsigned n,unsigned target,bool network=false){
-        unsigned r=read.load(), have=write.load()-r;
+        mixUntil(dst,n,target,network,write.load());
+    }
+    // Consumer only. The producer may already be appending the next singer.
+    void restartAt(unsigned boundary) {
+        read.store(boundary);
+        playing=false;
+        fraction=last=gain=average=0;
+        correction=0;
+    }
+    void mixUntil(float* dst,unsigned n,unsigned target,bool network,unsigned end){
+        unsigned r=read.load(), have=end-r;
         target=std::max(target,n);
         // A delayed Wi-Fi burst can leave an entire stale queue after an
         // underrun. While silent, restart at the newest target window.

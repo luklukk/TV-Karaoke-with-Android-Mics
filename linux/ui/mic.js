@@ -48,6 +48,7 @@ let mediaStream = null;
 let workletNode = null;
 let wakeLock = null;
 let pingTimer = null;
+let generation = 0;
 
 function applyTheme(idx) {
   themeIndex = idx;
@@ -74,7 +75,9 @@ applyTheme(themeIndex);
 
 // Pre-fill room code from QR URL fragment (#K7P-4M9)
 if (location.hash.length > 1) {
-  codeInput.value = decodeURIComponent(location.hash.slice(1)).trim().toUpperCase();
+  try {
+    codeInput.value = decodeURIComponent(location.hash.slice(1)).trim().toUpperCase();
+  } catch { showError("Invalid link. Enter the code from the mixer."); }
   history.replaceState(null, "", "/mic");
 }
 canvas.classList.add("preview");
@@ -147,15 +150,18 @@ settingsBtn.onclick = () => {
   settingsBtn.setAttribute("aria-expanded", String(open));
 };
 
-async function acquireWakeLock() {
+async function acquireWakeLock(id) {
   try {
     if ("wakeLock" in navigator) {
-      wakeLock = await navigator.wakeLock.request("screen");
+      const lock = await navigator.wakeLock.request("screen");
+      if (id === generation) wakeLock = lock;
+      else await lock.release();
     }
   } catch { /* optional */ }
 }
 
 function cleanup(reason) {
+  ++generation;
   if (pingTimer) clearInterval(pingTimer);
   pingTimer = null;
   if (ws) {
@@ -163,6 +169,7 @@ function cleanup(reason) {
     ws = null;
   }
   if (workletNode) {
+    workletNode.port.onmessage = null;
     try { workletNode.disconnect(); } catch { /* ignore */ }
     workletNode = null;
   }
@@ -186,7 +193,11 @@ function cleanup(reason) {
 
 leaveBtn.onclick = () => cleanup("");
 
+window.addEventListener("pagehide", () => cleanup(""));
+
 async function joinStage() {
+  if (connected || grabBtn.disabled) return;
+  const id = ++generation;
   showError("");
   const code = codeInput.value.trim();
   if (code.replace(/[\s\-:]+/g, "").length < 4) {
@@ -207,11 +218,12 @@ async function joinStage() {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     audioCtx = new AudioCtx({ sampleRate: 48000, latencyHint: "interactive" });
     await audioCtx.resume();
+    if (id !== generation) return;
     if (!audioCtx.audioWorklet) {
       throw new Error("This browser does not support low-latency AudioWorklet.");
     }
 
-    mediaStream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         channelCount: 1,
         echoCancellation: false,
@@ -221,7 +233,18 @@ async function joinStage() {
       video: false,
     });
 
+    if (id !== generation) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    mediaStream = stream;
+    for (const track of stream.getTracks()) {
+      track.onended = () => {
+        if (id === generation) cleanup("Microphone disconnected. Rejoin to sing.");
+      };
+    }
     await audioCtx.audioWorklet.addModule("/mic-worklet.js");
+    if (id !== generation) return;
 
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     const socket = new WebSocket(`${proto}//${location.host}/mic-ws`);
@@ -249,6 +272,7 @@ async function joinStage() {
       };
     });
 
+    if (id !== generation) return;
     if (!authResult.ok) {
       throw new Error(authResult.error || "Wrong room code");
     }
@@ -262,6 +286,7 @@ async function joinStage() {
     });
     workletNode.port.postMessage({ muted: true, gain: Number(gainRange.value) / 100 });
     workletNode.port.onmessage = (ev) => {
+      if (id !== generation) return;
       const msg = ev.data;
       if (msg.type === "pcm") {
         if (ws && ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 4096) {
@@ -278,19 +303,27 @@ async function joinStage() {
     };
     source.connect(workletNode);
 
+    let lastReply = performance.now();
     socket.onmessage = (ev) => {
+      if (id !== generation) return;
       if (ev.data instanceof ArrayBuffer && ev.data.byteLength === 8) {
+        lastReply = performance.now();
         const sent = new Float64Array(ev.data)[0];
         const rtt = Math.max(0, Math.round(performance.now() - sent));
-        netPill.textContent = `Stage · ${rtt} ms`;
+        netPill.textContent = `RTT · ${rtt} ms`;
         netPill.classList.add("ok");
       }
     };
     socket.onclose = () => {
-      if (connected) cleanup("Disconnected from stage. Tap Grab the Mic to rejoin.");
+      if (id === generation) cleanup("Disconnected from stage. Tap Grab the Mic to rejoin.");
     };
 
     const sendPing = () => {
+      if (id !== generation) return;
+      if (performance.now() - lastReply > 5000) {
+        cleanup("No reply from the receiver. Check Wi-Fi and rejoin.");
+        return;
+      }
       if (ws && ws.readyState === WebSocket.OPEN) {
         const buf = new Float64Array([performance.now()]);
         ws.send(buf.buffer);
@@ -301,9 +334,9 @@ async function joinStage() {
 
     live = false;
     setUiStage(true);
-    acquireWakeLock();
+    acquireWakeLock(id);
   } catch (err) {
-    cleanup(err?.message || "Could not start microphone");
+    if (id === generation) cleanup(err?.message || "Could not start microphone");
   }
 }
 

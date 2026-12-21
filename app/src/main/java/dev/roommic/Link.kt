@@ -64,6 +64,14 @@ class Link(private val cfg:Config, private val capture:(ShortArray)->Int=Audio::
     private val bytes=ByteArray(1024)
     private val buf=ByteBuffer.wrap(bytes)
     private val packet=DatagramPacket(bytes,bytes.size)
+    @Volatile private var lastAck = 0L
+    @Volatile var receiptMs = 0
+        private set
+    fun hasReceipt(): Boolean {
+        val time = lastAck
+        return time != 0L && System.nanoTime() - time < 2_500_000_000L
+    }
+
     @Volatile var status="Waiting for packets"
     @Volatile var failure:String?=null
     @Volatile private var done=false
@@ -100,11 +108,12 @@ class Link(private val cfg:Config, private val capture:(ShortArray)->Int=Audio::
         val receipt=ByteArray(16)
         var sent=0L
         var gap=0L
-        var lastAck=0L
         while(!done){
             ack.clear()
             if(sent!=0L && transport.receive(ack)==peer && ack.position()==16 && (0..15).all{ack.get(it)==receipt[it]}){
-                lastAck=System.nanoTime()
+                val received = System.nanoTime()
+                receiptMs = ((received - sent + 500_000L) / 1_000_000L).toInt()
+                lastAck = received
                 status="Receipt RTT "+ms(lastAck-sent)+" ms · send gap "+ms(gap)+" ms"
                 sent=0
             }

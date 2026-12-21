@@ -45,6 +45,9 @@ class Session : Service() {
     private val handler=Handler(Looper.getMainLooper())
     private val monitor=object:Runnable {
         override fun run(){
+            // Keep sending silence so a recovered receiver can acknowledge the link.
+            // Recovery never re-enables a live microphone automatically.
+            if (!muted && !canTransmit()) applyLevels()
             val error=Audio.error()
             val am=getSystemService(AudioManager::class.java)
             val output=Audio.outputId()
@@ -112,7 +115,10 @@ class Session : Service() {
         }catch(e:Exception){ finishSession(e.message?:"Start failed") }
         return START_NOT_STICKY
     }
+    private fun canTransmit() = config.mode != 1 || config.probeOnly || link?.hasReceipt() == true
+
     fun applyLevels(){
+        if (!canTransmit()) muted = true
         fun channel(i:Int)=if(silenced[i])0f else volume[i]/100f
         Audio.control(if(muted)0f else if(config.mode==1)1f else master/100f,
             gain/100f,channel(0),channel(1),depth)

@@ -32,6 +32,7 @@ async function serviceRequest(path, extra = {}) {
 
 function showService(info) {
   service = info;
+  $("#sharedTip").hidden = info.backend !== "pipewire";
   $("#routes").hidden = !(info.onDemand && info.backend === "pipewire");
   if (!$("#routes").hidden) checkRoutes();
   serviceButton.hidden = false;
@@ -85,7 +86,7 @@ checkUpdate.onclick = async () => {
     if (current !== service) return;
     if (current.channel === "docker") {
       result.textContent = data.available ?
-        "GitHub main differs (" + data.latest + "). To update, run git pull --ff-only and linux/docker/roommic up on the host." :
+        "GitHub main differs (" + data.latest + "). Download the new bundle and run sh roommic up, or pull and rebuild from source." :
         "Running the latest commit on main.";
     } else if (data.available) {
       result.textContent = "Version " + data.latest + " is available. " +
@@ -144,7 +145,7 @@ async function reconnect(previous) {
       return;
     } catch { /* The server is offline during its restart. Never replay the restart request. */ }
   }
-  recovery.textContent = "Could not reconnect. Reload this page or run roommic-service status on the NUC.";
+  recovery.textContent = "Could not reconnect. Reload this page or check the receiver logs on the host.";
   reconnecting = false;
   run.disabled = false;
   serviceButton.hidden = servicePanel.hidden = true;
@@ -166,9 +167,10 @@ async function discoverService() {
 
 // Coalesce slider motion while a previous update is in flight.
 const pending = new Map();
-let sending = false;
+let sending = false, ending = false;
 async function command(text, name = text) {
-  if (!session) return;
+  if (!session || ending) return;
+  if (text === "q") ending = true;
   if (text === "m" || text === "q") pending.clear();
   pending.set(name, text);
   if (sending) return;
@@ -321,7 +323,9 @@ const qrCodeLabel = $("#qrCodeLabel");
 const qrUrl = $("#qrUrl");
 
 function updateQr() {
-  if (!roomCode || native) {
+  if (!roomCode || native || location.protocol !== "https:") {
+    qrCanvas.replaceChildren();
+    qrCodeLabel.textContent = qrUrl.textContent = "";
     qrBtn.hidden = true;
     return;
   }
@@ -349,7 +353,7 @@ function receive(msg) {
   if (msg.error) throw Error(msg.error);
   if (msg.session) session = msg.session;
   if (msg.code) {
-    shared = Boolean(msg.shared);
+    shared = Boolean(msg.shared) || (!native && location.protocol === "https:");
     roomCode = msg.code;
     lobby(false);
     reveal();
@@ -443,6 +447,7 @@ async function start(explicit = false) {
     connection.abort();
     connection = session = roomCode = null;
     pending.clear();
+    ending = false;
     $("#ip").textContent = "—";
     reveal();
     render(null);

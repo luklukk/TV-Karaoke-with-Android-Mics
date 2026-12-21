@@ -11,3 +11,10 @@ __pycache__/
 
 /linux/tauri/target/
 /linux/tauri/gen/
+
+# Local handoff, test dependencies and signing material
+/HANDOFF.md
+/tools/browser/node_modules/
+*.keystore
+*.jks
+*.key

@@ -11,11 +11,23 @@ import struct
 import sys
 from unittest.mock import patch
 import threading
+import tempfile
 import time
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "linux"))
 from lan import LanMixer, private, tls_context
+import daemon_state
+
+with tempfile.TemporaryDirectory() as tmp, patch.object(daemon_state, "STATE", Path(tmp)):
+    token = daemon_state.identity()
+    assert token and daemon_state.identity() == token
+    (Path(tmp) / "token").write_text("  ")
+    try:
+        daemon_state.identity()
+        raise AssertionError("Empty host token accepted")
+    except ValueError:
+        pass
 
 assert all(map(private, ["192.168.1.3", "10.0.1.4", "172.31.4.5"]))
 assert not any(
@@ -183,13 +195,13 @@ try:
     assert b"403" in bad_head, bad_head
     bad_tls.close()
 
-    # Reject wrong room code
-    w1, h1 = ws_connect()
-    assert b"101 Switching Protocols" in h1, h1
-    ws_client_send(w1, 0x1, json.dumps({"code": "WRONG1"}).encode())
-    op, body = ws_client_recv(w1)
-    assert op == 0x1 and json.loads(body)["ok"] is False
-    w1.close()
+    for invalid in [{"code": "WRONG1"}, [], {"code": "ñ12345"}]:
+        w1, h1 = ws_connect()
+        assert b"101 Switching Protocols" in h1, h1
+        ws_client_send(w1, 0x1, json.dumps(invalid).encode())
+        op, body = ws_client_recv(w1)
+        assert op == 0x1 and json.loads(body)["ok"] is False
+        w1.close()
 
     # Accept real room code ("K7P-4M9" from panel fixture), echo RTT ping, forward PCM16
     w2, h2 = ws_connect()

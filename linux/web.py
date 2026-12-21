@@ -111,6 +111,7 @@ class Panel(BaseHTTPRequestHandler):
         if (
             self.headers.get("Host") != s.authority
             or self.headers.get("Origin") != s.origin
+            or not s.key
             or not hmac.compare_digest(
                 self.headers.get("X-RoomMic", "").encode(), s.key.encode()
             )

@@ -1,0 +1,43 @@
+name: Android and shared audio
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    paths:
+      - 'app/**'
+      - 'gradle/**'
+      - 'gradle*'
+      - 'settings.gradle.kts'
+      - 'tools/queue_test.cpp'
+      - 'tools/probe_test.cpp'
+      - 'tools/acoustic.py'
+      - '.github/workflows/android.yml'
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Test shared queue and synthetic acoustic probes
+        run: |
+          for test in queue probe; do
+            g++ -std=c++20 -O2 tools/${test}_test.cpp -o /tmp/roommic-test
+            /tmp/roommic-test
+          done
+          python3 tools/acoustic.py selftest
+      - name: Build phone and TV APKs
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+          ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+      - uses: actions/upload-artifact@v6
+        with:
+          name: roommic-android-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

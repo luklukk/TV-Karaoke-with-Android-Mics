@@ -38,16 +38,16 @@
     <div id="qrCanvas" class="qrWrap"></div>
     <p class="qrCodeText"><strong id="qrCodeLabel">—</strong></p>
     <p id="qrUrl" class="qrUrl"></p>
-    <p class="qrHint">Open with your phone camera. If your browser shows a local HTTPS warning, tap Advanced → Proceed once.</p>
+    <p class="qrHint">Scan with your phone camera. Verify the receiver address and certificate fingerprint with the host before granting microphone access.</p>
     <div class="serviceRow"><button id="closeQr" autofocus>Done</button></div>
   </dialog>
   <div id="recovery" role="status" hidden></div>
   <div id="notice" role="alert" hidden></div>
   <section id="lobby" hidden>
-    <h2>Ready for karaoke?</h2>
-    <p>Start a room to connect microphones. The receiver releases audio when you end the room or close the last host tab.</p>
+    <h2>Start a karaoke room</h2>
+    <p>Connect up to four singers. The mixer starts muted and releases audio when you end the room or close the last host tab.</p>
     <button id="hostRoom">Start room</button>
-    <p>For shared audio, play KaraFun in Chromium on the Linux receiver and enable Remote Control. Use its QR for songs and RoomMic’s Mic QR for singing.</p>
+    <p id="sharedTip">Play KaraFun in Chromium on the receiver. Use KaraFun’s remote QR to choose songs and RoomMic’s Mic QR to join as a singer.</p>
   </section>
   <section id="routes" hidden aria-label="Shared audio">
     <div class="serviceRow">

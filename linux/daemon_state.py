@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import socket
 import subprocess
@@ -29,7 +30,10 @@ def identity():
     path = STATE / "token"
     if not path.exists():
         save(path, secrets.token_urlsafe(24))
-    return path.read_text().strip()
+    token = path.read_text().strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{32}", token):
+        raise ValueError("Invalid saved host token. Restore it or move it aside and restart.")
+    return token
 
 
 def certificate(host):

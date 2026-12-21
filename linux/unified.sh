@@ -19,7 +19,7 @@ done
 install -Dm644 -t "$root/usr/lib/systemd/user" linux/service/*.service linux/service/*.timer
 install -Dm644 linux/ui/roommic.svg "$root/usr/share/icons/hicolor/scalable/apps/roommic.svg"
 mkdir -p "$root/usr/share/applications" "$root/DEBIAN"
-sed -e 's/roommic-gui/roommic gui/' -e 's/Terminal=true/Terminal=false/' linux/roommic.desktop > "$root/usr/share/applications/roommic.desktop"
+install -m644 linux/roommic.desktop "$root/usr/share/applications/roommic.desktop"
 # Keep the installed LAN package identity, service paths, account and credentials.
 cat > "$root/DEBIAN/control" <<EOF
 Package: roommic-lan

@@ -263,7 +263,8 @@ def serve_mic_websocket(handler, server, audio_port=41748):
             ws_send(sock, 0x8, struct.pack("!H", 1008))
             return
         auth = json.loads(raw.decode("utf-8"))
-        supplied = normalize_code(str(auth.get("code", "")))
+        code = auth.get("code") if isinstance(auth, dict) else None
+        supplied = normalize_code(code) if isinstance(code, str) and code.isascii() else ""
         expected = normalize_code(room_code)
         if not supplied or not hmac.compare_digest(supplied, expected):
             ws_send(sock, 0x1, json.dumps({"ok": False, "error": "Wrong room code"}).encode())

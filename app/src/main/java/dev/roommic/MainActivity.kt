@@ -36,10 +36,7 @@ class MainActivity : Activity() {
     private var activeIpInput: EditText? = null
     private var activeKeyInput: EditText? = null
 
-    // Hidden developer controls state (defaults tuned to verified low-latency NUC karaoke config)
-    private var devUnlocked = false
-    private var devTapCount = 0
-    private var devLastTapMs = 0L
+    private var advanced = false
     private var profileIndex = 0        // 0 = Minimum (1 burst)
     private var presetIndex = 3         // 3 = Voice performance (10)
     private var exclusiveAudio = true
@@ -84,7 +81,6 @@ class MainActivity : Activity() {
         val prefs = getPreferences(0)
         host = prefs.getString("last_host", "") ?: ""
         themeIndex = prefs.getInt("mic_theme", 0).coerceIn(0, MIC_THEMES.lastIndex)
-        devUnlocked = prefs.getBoolean("dev_unlocked", false)
 
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
@@ -134,49 +130,6 @@ class MainActivity : Activity() {
     private fun stageBackdrop() =
         GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(bgTop, bgMid, bgBot))
 
-    private fun handleDevSecretTap() {
-        val now = SystemClock.uptimeMillis()
-        if (now - devLastTapMs > 2500L) devTapCount = 0
-        devLastTapMs = now
-        devTapCount++
-        if (devUnlocked) {
-            if (devTapCount >= 3) {
-                devTapCount = 0
-                setDevUnlocked(false)
-            }
-            return
-        }
-        when {
-            devTapCount >= 5 -> {
-                devTapCount = 0
-                setDevUnlocked(true)
-            }
-            devTapCount >= 3 -> {
-                val left = 5 - devTapCount
-                Toast.makeText(this, "$left more tap${if (left == 1) "" else "s"} for dev settings", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    private fun setDevUnlocked(unlocked: Boolean) {
-        devUnlocked = unlocked
-        getPreferences(0).edit().putBoolean("dev_unlocked", unlocked).apply()
-        if (!unlocked && !tv) {
-            // Restore singer defaults cleanly when locking dev mode
-            mode = 1
-            profileIndex = 0
-            presetIndex = 3
-            exclusiveAudio = true
-            packetIndex = 1
-        }
-        Toast.makeText(
-            this,
-            if (unlocked) "Developer settings unlocked" else "Developer settings hidden",
-            Toast.LENGTH_SHORT
-        ).show()
-        draw()
-    }
-
     private fun setThemeIndex(index: Int) {
         themeIndex = index.coerceIn(0, MIC_THEMES.lastIndex)
         getPreferences(0).edit().putInt("mic_theme", themeIndex).apply()
@@ -187,8 +140,6 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(8), dp(4), dp(8), dp(8))
-            isClickable = true
-            setOnClickListener { handleDevSecretTap() }
         }
         val titleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -201,16 +152,6 @@ class MainActivity : Activity() {
             setTextColor(textPrimary)
             letterSpacing = -0.03f
         })
-        if (devUnlocked) {
-            titleRow.addView(TextView(this).apply {
-                text = "DEV"
-                textSize = 11f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.rgb(12, 18, 29))
-                background = roundedBox(amber, radiusDp = 8)
-                setPadding(dp(7), dp(2), dp(7), dp(2))
-            }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
-        }
         box.addView(titleRow)
         box.addView(TextView(this).apply {
             text = subtitle
@@ -408,13 +349,13 @@ class MainActivity : Activity() {
         scroll.requestApplyInsets()
 
         shown?.let { s ->
-            if (s.config.mode == 1) drawSingerStage(s) else drawLegacyLive(s)
+            if (s.config.mode == 1) drawSingerStage(s) else drawMonitorOrMixer(s)
         } ?: drawSetup()
     }
 
     private fun drawSetup() {
         val subtitle = when {
-            tv || mode == 2 -> "RECEIVE & MIX"
+            mode == 2 -> "RECEIVE & MIX"
             mode == 0 -> "LOCAL MONITOR"
             else -> "KARAOKE STAGE MIC"
         }
@@ -427,7 +368,6 @@ class MainActivity : Activity() {
                 this.themeIndex = this@MainActivity.themeIndex
                 setStagePreview(true)
                 contentDescription = "RoomMic karaoke microphone preview"
-                setOnClickListener { handleDevSecretTap() }
             }
             panel.addView(previewMic, LinearLayout.LayoutParams(dp(140), dp(156)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
@@ -586,15 +526,20 @@ class MainActivity : Activity() {
             setTextColor(textMuted)
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
-        // Hidden Developer Settings (only shown after 5 taps on RoomMic title, or on TV)
-        if (devUnlocked || tv) {
+        if (!tv && !advanced) {
+            styledButton(panel, "Modes & audio settings", roundedBox(cardBg, cardBorder, 1, 16), textMuted, 48) {
+                advanced = true
+                draw()
+            }
+        }
+        if (advanced || tv) {
             val devCard = makeCard(panel, Color.rgb(92, 76, 48))
             val devHeader = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
             devHeader.addView(TextView(this).apply {
-                text = "DEVELOPER SETTINGS"
+                text = "MODES & AUDIO"
                 textSize = 12f
                 typeface = Typeface.DEFAULT_BOLD
                 letterSpacing = 0.14f
@@ -602,14 +547,14 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(0, -2, 1f))
             if (!tv) {
                 devHeader.addView(Button(this).apply {
-                    text = "Hide dev"
+                    text = "Collapse"
                     isAllCaps = false
                     textSize = 12f
                     setTextColor(amber)
                     background = roundedBox(Color.rgb(38, 32, 22), Color.rgb(122, 92, 46), 1, 10)
                     stateListAnimator = null
                     setPadding(dp(12), 0, dp(12), 0)
-                    setOnClickListener { setDevUnlocked(false) }
+                    setOnClickListener { advanced = false; draw() }
                 }, LinearLayout.LayoutParams(-2, dp(32)))
             }
             devCard.addView(devHeader, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
@@ -684,6 +629,10 @@ class MainActivity : Activity() {
             this.themeIndex = this@MainActivity.themeIndex
         }
         fun toggleMute() {
+            if (s.muted && s.link?.hasReceipt() != true) {
+                Toast.makeText(this, "No receiver reply. Check the IP and room code.", Toast.LENGTH_SHORT).show()
+                return
+            }
             s.muted = !s.muted
             s.applyLevels()
             micView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -767,30 +716,35 @@ class MainActivity : Activity() {
             s.applyLevels()
         }
 
-        // Hidden Developer Diagnostics card (only visible if Dev Mode unlocked)
+        if (!advanced) {
+            styledButton(settingsCard, "Show diagnostics", roundedBox(cardBg, cardBorder, 1, 16), textMuted, 44) {
+                advanced = true
+                draw()
+            }
+        }
         var devDiagText: TextView? = null
-        if (devUnlocked) {
+        if (advanced) {
             val devCard = makeCard(panel, Color.rgb(92, 76, 48))
             val devHeader = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
             devHeader.addView(TextView(this).apply {
-                text = "DEVELOPER DIAGNOSTICS"
+                text = "DIAGNOSTICS"
                 textSize = 12f
                 typeface = Typeface.DEFAULT_BOLD
                 letterSpacing = 0.14f
                 setTextColor(amber)
             }, LinearLayout.LayoutParams(0, -2, 1f))
             devHeader.addView(Button(this).apply {
-                text = "Hide dev"
+                text = "Collapse"
                 isAllCaps = false
                 textSize = 12f
                 setTextColor(amber)
                 background = roundedBox(Color.rgb(38, 32, 22), Color.rgb(122, 92, 46), 1, 10)
                 stateListAnimator = null
                 setPadding(dp(12), 0, dp(12), 0)
-                setOnClickListener { setDevUnlocked(false) }
+                setOnClickListener { advanced = false; draw() }
             }, LinearLayout.LayoutParams(-2, dp(32)))
             devCard.addView(devHeader, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
 
@@ -809,7 +763,7 @@ class MainActivity : Activity() {
         val peaks = IntArray(2)
         var lastMuted: Boolean? = null
         var clipHoldUntil = 0L
-        val rttRegex = Regex("RTT ([0-9.]+) ms")
+        val joinedAt = SystemClock.elapsedRealtime()
 
         update = {
             val muted = s.muted
@@ -833,13 +787,16 @@ class MainActivity : Activity() {
             }
 
             val rawNet = s.link?.status ?: ""
-            val rttMatch = rttRegex.find(rawNet)
-            if (rttMatch != null) {
-                val rttMs = rttMatch.groupValues[1].toDoubleOrNull()?.roundToInt() ?: 0
-                linkBadge.text = "Stage · ${rttMs} ms"
+            val link = s.link
+            val ready = link?.hasReceipt() == true
+            mainToggle.isEnabled = ready || !muted
+            mainToggle.alpha = if (mainToggle.isEnabled) 1f else 0.5f
+            if (ready) {
+                linkBadge.text = "RTT · ${link?.receiptMs} ms"
                 linkBadge.setTextColor(theme().primary)
             } else {
-                linkBadge.text = "Connecting…"
+                linkBadge.text = if (SystemClock.elapsedRealtime() - joinedAt < 2500)
+                    "Connecting…" else "Check IP & code"
                 linkBadge.setTextColor(amber)
             }
 
@@ -859,7 +816,7 @@ class MainActivity : Activity() {
     }
 
     /** Receive & mix (TV) and Local monitor live screen. */
-    private fun drawLegacyLive(s: Session) {
+    private fun drawMonitorOrMixer(s: Session) {
         val m = s.config.mode
         panel.addView(
             buildHeader(if (m == 2) "RECEIVE & MIX" else "LOCAL MONITOR"),

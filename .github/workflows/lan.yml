@@ -3,7 +3,13 @@ on:
   workflow_dispatch:
   push:
     paths:
+      - 'app/src/main/cpp/queue.h'
       - 'linux/lan.py'
+      - 'linux/mic_bridge.py'
+      - 'tools/browser*'
+      - 'tools/linux_core_test.cpp'
+      - 'tools/web_test.py'
+      - 'tools/panel_fixture.cpp'
       - 'linux/daemon_state.py'
       - 'linux/manage.py'
       - 'linux/service/**'
@@ -38,8 +44,14 @@ jobs:
       - name: Verify local panel and concurrent HTTPS clients
         run: |
           g++ -std=c++20 -O2 tools/panel_fixture.cpp -lcrypto -o .tools/panel-fixture
+          g++ -std=c++20 -O2 tools/linux_core_test.cpp -lcrypto -o .tools/linux-core-test
+          .tools/linux-core-test
           python3 tools/web_test.py
           python3 tools/lan_test.py
+      - name: Test Chrome host and guest with fake audio
+        run: |
+          npm ci --ignore-scripts --prefix tools/browser
+          NODE_PATH="$PWD/tools/browser/node_modules" node tools/browser_test.cjs
       - name: Exercise the packaged CLI with private addresses in an isolated network namespace
         run: |
           sudo unshare --net bash -ec '
