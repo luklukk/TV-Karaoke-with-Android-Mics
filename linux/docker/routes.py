@@ -68,13 +68,18 @@ def parse_graph(raw):
         # top-level nodes and links, leaving unrelated objects untouched.
         text = raw.decode()
         decoder = json.JSONDecoder()
-        return [
-            decoder.raw_decode(text, match.start(1))[0]
-            for match in re.finditer(
-                r'(?m)^  (\{(?=\s*"id":\s*\d+,\s*"type":\s*"PipeWire:Interface:(?:Node|Link)"))',
-                text,
-            )
-        ]
+        result = []
+        for match in re.finditer(r'(?m)^  (\{(?=\s*"id":\s*\d+,\s*"type":\s*"PipeWire:Interface:(?:Node|Link)"))', text):
+            try:
+                obj, _ = decoder.raw_decode(text, match.start(1))
+            except json.JSONDecodeError:
+                # Only the properties section is needed from a node. Some
+                # servers emit non-JSON parameter values after the properties.
+                params = text.index('\n      "params":', match.start(1))
+                prefix = text[match.start(1):params].rstrip().removesuffix(",")
+                obj = json.loads(prefix + "}}")
+            result.append(obj)
+        return result
 
 
 def read_routes():
