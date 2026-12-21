@@ -75,3 +75,25 @@ p,#stats {line-height:1.7;margin-top:10px}
   #count,kbd {display:none}
   button {padding:9px}
 }
+#serviceButton {margin-left:auto}
+#serviceButton:not([hidden]) + #run {margin-left:0}
+#serviceButton[aria-expanded=true] {border-color:var(--mint);color:var(--mint)}
+#servicePanel,dialog,#recovery {padding:20px 24px;border-radius:14px;background:#15262c;border:1px solid #32635d}
+#servicePanel,#recovery {margin-bottom:18px}
+.serviceRow {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.serviceInfo {margin-right:auto}
+#version {font-size:20px}
+#restart,#confirmButton {border-color:#8f484a;color:var(--red);background:#392027}
+#checkResult:empty {display:none}
+#release {color:var(--mint);font-size:14px}
+dialog {width:min(440px,92vw);background:#151e2a;color:inherit;border-color:#3d495a;padding:26px}
+dialog::backdrop {background:#050911cf}
+dialog .serviceRow {margin-top:22px;justify-content:flex-end}
+#recovery {color:var(--mint)}
+@media(max-width:860px){
+  header {flex-wrap:wrap;gap:9px}
+  #serviceButton:not([hidden]) {margin-left:0}
+  #status {margin-right:auto}
+  #servicePanel {padding:15px}
+  .serviceInfo {width:100%}
+}

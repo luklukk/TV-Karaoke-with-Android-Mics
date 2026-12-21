@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 export XDG_RUNTIME_DIR=/run/user/$(id -u)
 export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
 # Upgrade a configured installation in the disposable Ubuntu CI VM.
-sudo apt-get install -y --no-install-recommends dbus-user-session ./build/roommic-lan_0.6.0_amd64.deb
+sudo apt-get install -y --no-install-recommends dbus-user-session ./build/roommic-lan_0.6.1_amd64.deb
 sudo loginctl enable-linger "$USER"
 sudo systemctl start user@$(id -u).service
 sudo ip addr add 192.168.88.221/32 dev lo
@@ -24,4 +24,5 @@ test "$(roommic service link)" = "$before"
 roommic service status
 python3 tools/unified_update_test.py
 xvfb-run -a -s "-screen 0 1280x900x24" python3 tools/unified_test.py
+python3 tools/lan_restart_test.py
 roommic service disable

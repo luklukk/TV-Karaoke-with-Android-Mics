@@ -111,6 +111,8 @@ class Panel(BaseHTTPRequestHandler):
             )
         ):
             return self.send_error(403)
+        if self.path.startswith("/service/"):
+            return self.service_request()
         if self.path == "/stream":
             return self.stream()
         length = self.headers.get("Content-Length", "")
@@ -121,6 +123,9 @@ class Panel(BaseHTTPRequestHandler):
             return self.send_error(400)
         self.send_response(204 if s.send(self.headers.get("X-Session"), cmd) else 409)
         self.end_headers()
+
+    def service_request(self):
+        self.send_error(404)
 
     def stream(self):
         # One tab owns one muted room. A previous tab cannot control its successor.

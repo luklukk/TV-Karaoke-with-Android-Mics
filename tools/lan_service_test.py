@@ -119,4 +119,5 @@ with tempfile.TemporaryDirectory() as tmp:
 print(
     "Rejected invalid signature, deferred busy update, applied signed upgrade, rolled back on demand and on failed startup"
 )
+run("/usr/bin/python3", "tools/lan_restart_test.py")
 run("roommic-service", "disable")

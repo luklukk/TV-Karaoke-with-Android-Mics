@@ -10,6 +10,129 @@ const notice = $("#notice");
 const target = $("#target");
 const run = $("#run");
 
+// Only LAN launchers advertise this authenticated API. Never send the
+// private browser token to the release host.
+const serviceButton = $("#serviceButton");
+const servicePanel = $("#servicePanel");
+const confirmation = $("#confirmRestart");
+const checkUpdate = $("#checkUpdate");
+const restart = $("#restart");
+const recovery = $("#recovery");
+let service, reconnecting = false;
+
+async function serviceRequest(path, extra = {}) {
+  const response = await fetch("/service/" + path, {
+    method: "POST", cache: "no-store",
+    headers: {...headers, ...extra},
+    signal: AbortSignal.timeout(path === "check" ? 35000 : 3500)
+  });
+  if (!response.ok) throw Error(String(response.status));
+  return response.json();
+}
+
+function showService(info) {
+  service = info;
+  serviceButton.hidden = false;
+  serviceButton.textContent = info.managed ? "Service" : "Updates";
+  $("#serviceKind").textContent = info.managed ? "RoomMic service" : "Foreground receiver";
+  $("#version").textContent = (info.channel === "lan-v" ? "LAN " : "RoomMic ") + info.version;
+  restart.hidden = !info.managed;
+  restart.disabled = false;
+  checkUpdate.disabled = false;
+}
+
+serviceButton.onclick = () => {
+  servicePanel.hidden = !servicePanel.hidden;
+  serviceButton.setAttribute("aria-expanded", String(!servicePanel.hidden));
+};
+
+checkUpdate.onclick = async () => {
+  const current = service;
+  const result = $("#checkResult");
+  const release = $("#release");
+  checkUpdate.disabled = true;
+  release.hidden = true;
+  result.textContent = "Checking GitHub for stable releases…";
+  try {
+    const data = await serviceRequest("check", {"X-RoomMic-Instance": current.instance});
+    if (current !== service) return;
+    if (data.available) {
+      result.textContent = "Version " + data.latest + " is available. " +
+        (current.managed ? "For automatic updates, stop phone senders and close all mixers before the scheduled check." : "");
+      release.href = "https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/tag/" + current.channel + data.latest;
+      release.hidden = false;
+    } else {
+      result.textContent = data.latest ? "Up to date. No newer stable release found." : "No eligible stable releases found.";
+    }
+  } catch (e) {
+    if (current !== service) return;
+    result.textContent = e.message === "429" ? "Another check is running. Try again shortly." :
+      e.message === "409" ? "The service changed. Reload the mixer." :
+      "Update check unavailable. Check the receiver’s internet connection and try again.";
+  } finally {
+    if (!reconnecting) checkUpdate.disabled = false;
+  }
+};
+
+restart.onclick = () => confirmation.showModal();
+$("#cancelRestart").onclick = () => confirmation.close();
+$("#confirmButton").onclick = async () => {
+  confirmation.close();
+  const current = service;
+  restart.disabled = true;
+  try {
+    await serviceRequest("restart", {
+      "X-RoomMic-Instance":current.instance, "X-RoomMic-Confirm":"restart"
+    });
+    if (current === service) reconnect(current.instance);
+  } catch (e) {
+    if (reconnecting || current !== service) return;
+    restart.disabled = false;
+    $("#checkResult").textContent = "Restart not confirmed. Reload the mixer to check the service.";
+  }
+};
+
+async function reconnect(previous) {
+  if (reconnecting) return;
+  reconnecting = true;
+  confirmation.close();
+  connection?.abort();
+  run.disabled = restart.disabled = checkUpdate.disabled = true;
+  recovery.hidden = false;
+  recovery.textContent = "Restarting RoomMic… Waiting for the receiver to reconnect.";
+  notice.hidden = true;
+  const deadline = Date.now() + 45000;
+  while (Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    try {
+      const info = await serviceRequest("status");
+      if (info.instance === previous || info.restarting) continue;
+      // Reload the new service's bundled UI. sessionStorage retains the link token.
+      sessionStorage.roommicRestart = info.instance;
+      location.reload();
+      return;
+    } catch { /* The server is offline during its restart. Never replay the restart request. */ }
+  }
+  recovery.textContent = "Could not reconnect. Reload this page or run roommic-service status on the NUC.";
+  reconnecting = false;
+  run.disabled = false;
+  serviceButton.hidden = servicePanel.hidden = true;
+}
+
+async function discoverService() {
+  if (native || !key || location.protocol !== "https:") return;
+  try {
+    const info = await serviceRequest("status");
+    showService(info);
+    if (info.restarting) return reconnect(info.instance);
+    if (sessionStorage.roommicRestart === info.instance) {
+      recovery.hidden = false;
+      recovery.textContent = "Service restarted. Pair your phones again using the new room code.";
+    }
+    sessionStorage.removeItem("roommicRestart");
+  } catch { /* Older receivers may not offer service management. */ }
+}
+
 // Coalesce slider motion while a previous update is in flight.
 const pending = new Map();
 let sending = false;
@@ -117,6 +240,7 @@ function reveal() {
   $("#hide").textContent = hidden ? "Show" : "Hide";
 }
 function receive(msg) {
+  if (msg.restarting && service) { reconnect(service.instance); return; }
   if (msg.error) throw Error(msg.error);
   if (msg.session) session = msg.session;
   if (msg.code) {
@@ -180,9 +304,9 @@ async function start() {
         receive(msg);
       }
     }
-    if (!run.disabled) throw Error("Receiver disconnected. Check the terminal before restarting.");
+    if (!reconnecting && !run.disabled) throw Error("Receiver disconnected. Check the terminal before restarting.");
   } catch (e) {
-    if (e.name !== "AbortError") {
+    if (!reconnecting && e.name !== "AbortError") {
       if (!(e instanceof Error)) e = new Error(String(e));
       notice.textContent = e.message.includes("Address already in use") ?
         "Audio port busy. Stop the terminal receiver with q and Enter, then try again." : e.message;
@@ -197,7 +321,7 @@ async function start() {
     reveal();
     render(null);
     run.textContent = "Start receiver";
-    run.disabled = false;
+    run.disabled = reconnecting;
   }
 }
 run.onclick = () => {
@@ -222,4 +346,5 @@ if (native) {
   });
 }
 render(null);
+discoverService();
 start();

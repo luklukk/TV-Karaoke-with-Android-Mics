@@ -12,10 +12,26 @@
 <header>
   <h1><img src="/roommic.svg" alt="">RoomMic</h1>
   <span id="status" role="status">Connecting</span>
+  <button id="serviceButton" aria-expanded="false" aria-controls="servicePanel" hidden>Service</button>
   <button id="run" disabled>Stop receiver</button>
   <button id="panic" disabled>Mute all <kbd>Esc</kbd></button>
 </header>
 <main>
+  <section id="servicePanel" hidden aria-label="Service and updates">
+    <div class="serviceRow">
+      <div class="serviceInfo"><label id="serviceKind">RoomMic service</label><strong id="version"></strong></div>
+      <button id="checkUpdate">Check for updates</button>
+      <button id="restart" hidden>Restart service</button>
+    </div>
+    <p id="checkResult" role="status" aria-live="polite"></p>
+    <a id="release" target="_blank" rel="noopener noreferrer" hidden>View release on GitHub ↗</a>
+  </section>
+  <dialog id="confirmRestart" aria-labelledby="restartTitle" aria-describedby="restartWarning">
+    <h2 id="restartTitle">Restart RoomMic?</h2>
+    <p id="restartWarning">This disconnects all singers and resets the mixer. RoomMic will start muted with a new pairing code. This page will reconnect automatically.</p>
+    <div class="serviceRow"><button id="cancelRestart" autofocus>Cancel</button><button id="confirmButton">Restart for everyone</button></div>
+  </dialog>
+  <div id="recovery" role="status" hidden></div>
   <div id="notice" role="alert" hidden></div>
   <section class="room">
     <div><label>Receiver IP</label><strong id="ip">—</strong></div>

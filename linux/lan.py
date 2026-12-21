@@ -161,6 +161,55 @@ class Room:
 
 
 class RemotePanel(Panel):
+    def service_request(self):
+        # Panel.do_POST has already checked the host, origin and private link.
+        server = self.server
+        if self.path == "/service/status":
+            return self.reply(server.status())
+        if self.headers.get("X-RoomMic-Instance") != server.instance:
+            return self.send_error(409)
+        if self.path == "/service/check":
+            if not server.checking.acquire(blocking=False):
+                return self.send_error(429)
+            try:
+                if time.monotonic() >= server.next_check:
+                    import manage
+
+                    try:
+                        newest = manage.latest()
+                        server.result = {
+                            "latest": newest,
+                            "available": bool(
+                                newest
+                                and manage.number(newest)
+                                > manage.number(server.version)
+                            ),
+                        }
+                        server.next_check = time.monotonic() + 60
+                    except (OSError, ValueError, KeyError, TypeError):
+                        return self.send_error(502)
+                return self.reply(server.result)
+            finally:
+                server.checking.release()
+        if self.path != "/service/restart" or not server.managed:
+            return self.send_error(404)
+        if self.headers.get("X-RoomMic-Confirm") != "restart":
+            return self.send_error(400)
+        with server.lock:
+            if server.stopping:
+                return self.send_error(409)
+            server.stopping = True
+            if server.room:
+                server.room.write("m")
+        # The packaged unit has Restart=always. Exit gracefully after the
+        # acknowledgement and stream notification. No shell or root access.
+        threading.Timer(0.6, server.shutdown).start()
+        self.reply({"restarting": True})
+
+    def reply(self, data):
+        self.headers_for("application/json")
+        self.wfile.write(json.dumps(data).encode())
+
     def stream(self):
         if self.server.monitor:
             from daemon_state import gate
@@ -192,6 +241,9 @@ class RemotePanel(Panel):
             )
             last = None
             while True:
+                if server.stopping:
+                    self.wfile.write(b'{"restarting":true}\n')
+                    break
                 with room.changed:
                     if not room.changed.wait_for(
                         lambda: room.latest is not last or room.ended, timeout=5
@@ -218,12 +270,37 @@ class LanMixer(ThreadingHTTPServer):
         self.room = None
         self.stopping = False
         self.monitor = None
+        self.instance = secrets.token_hex(16)
+        self.checking = threading.Lock()
+        self.next_check = 0
+        self.result = None
+        import manage
+
+        self.version = manage.version(manage.BASE)
+        self.channel = manage.PREFIX
         self.slots = threading.BoundedSemaphore(32)
         super().__init__((host, port), RemotePanel)
         self.authority = (
             host if self.server_port == 443 else f"{host}:{self.server_port}"
         )
         self.origin = "https://" + self.authority
+
+    @property
+    def managed(self):
+        return bool(
+            self.monitor
+            and os.environ.get("NOTIFY_SOCKET")
+            and os.environ.get("INVOCATION_ID")
+        )
+
+    def status(self):
+        return {
+            "instance": self.instance,
+            "managed": self.managed,
+            "version": self.version,
+            "channel": self.channel,
+            "restarting": self.stopping,
+        }
 
     def service_actions(self):
         if self.monitor:
@@ -261,7 +338,7 @@ class LanMixer(ThreadingHTTPServer):
     def send(self, session, command):
         with self.lock:
             room = self.room
-            if not room:
+            if self.stopping or not room:
                 return False
             with room.changed:
                 return session in room.clients and room.write(command)
