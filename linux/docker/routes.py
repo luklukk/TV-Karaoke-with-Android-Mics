@@ -61,9 +61,21 @@ def summarize(graph):
 
 def read_routes():
     try:
-        raw = subprocess.check_output(["pw-dump"], stderr=subprocess.DEVNULL, timeout=3)
+        raw = subprocess.check_output(
+            ["pw-dump"],
+            stderr=None if __name__ == "__main__" else subprocess.DEVNULL,
+            timeout=3,
+        )
         return summarize(json.loads(raw))
-    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        subprocess.SubprocessError,
+    ) as exc:
+        if __name__ == "__main__":
+            print(f"PipeWire query failed: {exc}", file=sys.stderr)
         return {
             "outputs": [],
             "message": "Cannot query PipeWire. Check the host user socket and recreate the container.",

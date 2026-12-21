@@ -9,6 +9,8 @@ RUN g++ -std=c++20 -O2 -Wall -Wextra -pthread -DROOMMIC_SHARED linux/receiver.cp
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends python3 libasound2 libstdc++6 pipewire-bin libpipewire-0.3-modules libspa-0.2-modules openssl ca-certificates iproute2 \
     && rm -rf /var/lib/apt/lists/* \
+    && echo 'roommic:x:10001:' >> /etc/group \
+    && echo 'roommic:x:10001:10001:RoomMic:/state:/usr/sbin/nologin' >> /etc/passwd \
     && mkdir -p /run/roommic \
     && install -d -m 700 -o 10001 -g 10001 /state
 WORKDIR /opt/roommic

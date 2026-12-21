@@ -7,6 +7,12 @@ export PULSE_SERVER="unix:$XDG_RUNTIME_DIR/pulse/native"
 export ROOMMIC_SOCKET="$XDG_RUNTIME_DIR/pipewire-0"
 export ROOMMIC_IP=192.168.88.1
 cleanup() {
+    if [ "$?" -ne 0 ]; then
+        cat "$XDG_RUNTIME_DIR"/{wp,pw,pulse}.log | tail -30
+        docker compose exec -T receiver id || true
+        docker compose exec -T receiver ls -ln /run/roommic || true
+        docker compose exec -T receiver timeout 4 pw-cli ls Node || true
+    fi
     linux/docker/roommic logs || true
     linux/docker/roommic down || true
     kill "${pulse:-}" "${wp:-}" "${pw:-}" 2>/dev/null || true

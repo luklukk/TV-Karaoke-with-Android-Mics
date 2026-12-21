@@ -4,6 +4,7 @@ services:
     image: roommic:local
     environment:
       ROOMMIC_AUDIO: pipewire
+      XDG_RUNTIME_DIR: /run/roommic
       PIPEWIRE_RUNTIME_DIR: /run/roommic
       PIPEWIRE_REMOTE: pipewire-0
     pull_policy: never
