@@ -1,6 +1,14 @@
 name: roommic
 services:
+  identity-init:
+    extends:
+      file: compose.yaml
+      service: identity-init
   receiver:
+    depends_on:
+      identity-init:
+        condition: service_completed_successfully
+    user: "${ROOMMIC_UID:-1000}:${ROOMMIC_GID:-1000}"
     image: roommic:local
     environment:
       ROOMMIC_AUDIO: alsa

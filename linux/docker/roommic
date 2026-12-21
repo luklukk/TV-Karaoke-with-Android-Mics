@@ -14,7 +14,8 @@ export ROOMMIC_CONTROL="${ROOMMIC_CONTROL:-/dev/snd/controlC0}"
 export AUDIO_GID="$(stat -c %g "$ROOMMIC_PCM" 2>/dev/null || echo 65534)"
 export ROOMMIC_REVISION="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
 export ROOMMIC_SOCKET="${ROOMMIC_SOCKET:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pipewire-0}"
-export ROOMMIC_SOCKET_GID="$(stat -c %g "$ROOMMIC_SOCKET" 2>/dev/null || echo 65534)"
+export ROOMMIC_UID="$(id -u)"
+export ROOMMIC_GID="$(id -g)"
 backend=${ROOMMIC_AUDIO:-pipewire}
 case "$backend" in
     pipewire) config=compose.yaml ;;
@@ -32,13 +33,17 @@ case "${1:-}" in
         if [ "$bundle" = 1 ]; then echo "Use 'sh roommic up' with the prebuilt image." >&2; exit 2; fi
         build ;;
     up)
+        if [ "$ROOMMIC_UID" = 0 ] || [ "$ROOMMIC_GID" = 0 ]; then
+            echo "Run as the non-root audio user without sudo." >&2
+            exit 1
+        fi
         if [ "$backend" = pipewire ]; then
             if [ ! -S "$ROOMMIC_SOCKET" ]; then
                 echo "No PipeWire socket at $ROOMMIC_SOCKET. Run as the Chromium user and start PipeWire first." >&2
                 exit 1
             fi
-            if [ "$ROOMMIC_SOCKET_GID" = 0 ]; then
-                echo "Choose a non-root user PipeWire socket." >&2
+            if [ "$(stat -c %u "$ROOMMIC_SOCKET")" != "$ROOMMIC_UID" ]; then
+                echo "Choose the PipeWire socket owned by this user." >&2
                 exit 1
             fi
         else

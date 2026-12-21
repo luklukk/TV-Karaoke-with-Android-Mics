@@ -1,6 +1,25 @@
 name: roommic
 services:
+  # One-shot ownership migration for the existing private identity volume.
+  # Never mounts the audio socket or devices. No networking or host paths.
+  identity-init:
+    image: roommic:local
+    pull_policy: never
+    user: "0:0"
+    network_mode: none
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE]
+    volumes:
+      - identity:/state
+    entrypoint: ["chown", "-Rh", "${ROOMMIC_UID:-1000}:${ROOMMIC_GID:-1000}", "/state"]
+    command: []
   receiver:
+    depends_on:
+      identity-init:
+        condition: service_completed_successfully
+    user: "${ROOMMIC_UID:-1000}:${ROOMMIC_GID:-1000}"
     image: roommic:local
     environment:
       ROOMMIC_AUDIO: pipewire
@@ -17,8 +36,6 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    group_add:
-      - "${ROOMMIC_SOCKET_GID:-65534}"
     volumes:
       - identity:/state
       - type: bind

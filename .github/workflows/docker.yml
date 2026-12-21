@@ -7,6 +7,7 @@ on:
       - 'app/src/main/cpp/queue.h'
       - 'tools/alsa_test.cpp'
       - 'tools/pipewire_mix_test.*'
+      - 'tools/pipewire_routes_test.py'
       - 'tools/jitter_test.cpp'
       - 'tools/docker_test.py'
       - 'tools/room_lifecycle_test.py'
@@ -31,6 +32,7 @@ jobs:
           mkdir -p .tools
           g++ -std=c++20 -O2 tools/panel_fixture.cpp -lcrypto -o .tools/panel-fixture
           python3 tools/room_lifecycle_test.py
+          python3 tools/pipewire_routes_test.py
           linux/docker/roommic build
           docker build -t roommic-build --target build -f linux/docker/Dockerfile .
           docker run --rm -v "$PWD/tools:/src/tools:ro" roommic-build sh -ec '

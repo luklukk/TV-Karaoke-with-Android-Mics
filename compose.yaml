@@ -1,5 +1,9 @@
 name: roommic
 services:
+  identity-init:
+    extends:
+      file: linux/docker/compose.yaml
+      service: identity-init
   receiver:
     extends:
       file: linux/docker/compose.yaml
