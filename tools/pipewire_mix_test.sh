@@ -11,7 +11,6 @@ cleanup() {
         cat "$XDG_RUNTIME_DIR"/{wp,pw,pulse}.log | tail -30
         docker compose exec -T receiver id || true
         docker compose exec -T receiver ls -ln /run/roommic || true
-        docker compose exec -T receiver timeout 4 pw-dump | sed -n "1258,1268p" || true
         docker compose exec -T receiver timeout 4 pw-cli ls Node || true
     fi
     linux/docker/roommic logs || true

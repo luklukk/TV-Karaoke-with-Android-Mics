@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-21 · Shared Docker playback
+
+Direct ALSA occupied the analog device and prevented concurrent browser audio. Docker now defaults to a native PipeWire playback stream through the host user's socket. The receiver runs as the socket owner. A separate one-shot job migrates the identity volume without access to the socket. Direct ALSA remains opt-in. The mixer checks direct active links on request, including split outputs and Dummy Output. The host retains routing control.
+
+On Ubuntu 24.04 Actions run 50869385908 the container had no sound device mapping. A 1 kHz encrypted UDP test mic and 400 Hz host player reached one virtual stereo sink. Monitor amplitudes in PCM units before and after RoomMic mute were 1003 to 0 for the mic and 5500 to 5499 for the backing tone. This checks simultaneous playback and mute isolation. Physical analog output, Chromium with KaraFun, CPU load and acoustic latency remain unmeasured on the NUC. Keep phone placement and queue fixed for comparisons with direct ALSA.
+
 ## 2026-12-20 · Live ALSA changes and per-mic jitter reserve
 
 Added bounded 2–4 period changes through the authenticated mixer. To keep ALSA access serialized the packet loop mutes, joins the writer and reconfigures the same open PCM before resuming. It tries the last configuration on failure. Any manual change ends muted. Report requested and negotiated geometry independently.
