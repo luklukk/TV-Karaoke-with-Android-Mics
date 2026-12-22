@@ -2,6 +2,12 @@
 
 Use the [current setup guide](README.md) for installation. Older entries describe specific revisions and hardware trials. They may mention superseded settings and tools.
 
+## 2026-12-22 · Louder vocals and effects
+
+Mics clipped before they were loud. Phone boost was cut off hard at full scale, while the receiver lowered the default voice by about 14.5 dB and then ran it through `x/(1+|x|)`, which bends every level and never reaches full output. Raising boost to compensate only clipped the phone. Senders now limit instead of cutting. The receiver levels each voice with 12 dB of makeup and uses a limiter that is linear below −1 dBFS.
+
+`tools/vocal_test.cpp` runs synthetic signals through the real mixer. A −1 dBFS 500 Hz tone at full faders went from −8.7 dB with 10.4% distortion to −4.4 dB with 0.04%. A synthetic voice at the starting faders rose 9.1 dB. The browser sender at 200% boost went from 13.1% to 0.1% distortion. Room, Hall, Echo and Double run per mic and leave the dry voice undelayed. No phone, speaker or feedback measurement was made. More gain also brings feedback closer.
+
 ## 2026-12-22 · Desktop app replaces Docker
 
 Docker was meant to make the receiver a portable part of a homelab that is wiped now and then. It needed the signed-in user's PipeWire socket and UID, matching mounts, published ports and boot ordering, so it was harder to restore than a package. On the media PC the container used the SSH account's PipeWire and reached only Dummy Output. The Docker receiver, its exclusive ALSA backend and their tests were removed. Their source remains in Git at `601bb18`.

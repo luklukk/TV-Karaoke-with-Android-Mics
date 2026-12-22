@@ -1,4 +1,5 @@
 #include "queue.h"
+#include "vocal.h"
 #include <aaudio/AAudio.h>
 #include <jni.h>
 #include <sstream>
@@ -30,6 +31,7 @@ struct Engine {
     std::atomic<int> error{0}, target{480};
     std::atomic<float> inputGain{1},master{0};
     float ramp=0;
+    Limiter inLimit,outLimit;
 
     static void failed(AAudioStream*,void* p,aaudio_result_t code){
         static_cast<Engine*>(p)->error=code;
@@ -47,7 +49,22 @@ struct Engine {
 #endif
         float scale=e.inputGain.load();
         if(e.mode==1 && !e.master.load()) scale=0;
-        e.queue[0].push(static_cast<int16_t*>(audio),n,scale);
+        // Boost into a limiter so a loud note is held, not chopped. Report a clip
+        // only when the phone's own input is full, because no gain setting fixes that.
+        const auto* in=static_cast<const int16_t*>(audio);
+        bool full=false;
+        for(int done=0;done<n;){
+            int16_t out[480];
+            const int count=std::min(n-done,480);
+            for(int i=0;i<count;i++){
+                const int x=in[done+i];
+                full|=std::abs(x)>=32760;
+                out[i]=int16_t(e.inLimit.process(x*scale,31128.f)); // -0.45 dBFS
+            }
+            e.queue[0].push(out,count,1);
+            done+=count;
+        }
+        if(full && scale) e.queue[0].peak=32768;
         return AAUDIO_CALLBACK_RESULT_CONTINUE;
     }
     static aaudio_data_callback_result_t render(AAudioStream*,void* p,void* audio,int32_t n){
@@ -64,8 +81,7 @@ struct Engine {
 #endif
         for(int i=0;i<n;i++){
             e.ramp+=std::clamp(goal-e.ramp,-0.004f,0.004f);
-            float x=out[i]*e.ramp;
-            out[i]=x/(1.f+std::abs(x)); // bounded, zero lookahead
+            out[i]=e.outLimit.process(out[i]*e.ramp,0.89f); // -1 dBFS, zero lookahead
         }
         return AAUDIO_CALLBACK_RESULT_CONTINUE;
     }

@@ -13,6 +13,8 @@ class RoomMicCaptureProcessor extends AudioWorkletProcessor {
     this.prev = 0;
     this.out = new Int16Array(this.chunkFrames);
     this.fill = 0;
+    this.limit = 1;
+    this.inputFull = false;
     this.meterPeak = 0;
     this.meterSamples = 0;
 
@@ -24,9 +26,14 @@ class RoomMicCaptureProcessor extends AudioWorkletProcessor {
   }
 
   emitSample(sample) {
+    // Boost into a limiter (instant attack, 150 ms release) so a loud note is held,
+    // not chopped. Matches Limiter in vocal.h.
     const scaled = this.muted ? 0 : sample * this.gain;
-    const clamped = Math.max(-1, Math.min(1, scaled));
-    const pcm = Math.round(clamped * 32767);
+    const level = Math.abs(scaled);
+    this.limit = Math.min(level > 0.95 ? 0.95 / level : 1, this.limit + (1 - this.limit) * 0.00014);
+    const pcm = Math.round(scaled * this.limit * 32767);
+    // No gain setting fixes a full phone input. Only then ask for more distance.
+    if (Math.abs(sample) >= 0.9997) this.inputFull = true;
     const abs = Math.abs(pcm);
     if (abs > this.meterPeak) this.meterPeak = abs;
     this.meterSamples++;
@@ -43,8 +50,9 @@ class RoomMicCaptureProcessor extends AudioWorkletProcessor {
       this.port.postMessage({
         type: "meter",
         peak: this.meterPeak,
-        clip: !this.muted && this.meterPeak >= 32767,
+        clip: !this.muted && this.inputFull,
       });
+      this.inputFull = false;
       this.meterPeak = 0;
       this.meterSamples = 0;
     }

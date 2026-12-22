@@ -32,6 +32,7 @@ inline std::string panel_snapshot(ReceiverCore& core, const OutputStats& audio, 
             << (ip>>24) << '.' << ((ip>>16)&255) << '.' << ((ip>>8)&255) << '.' << (ip&255)
             << "\",\"peak\":" << ch.queue.peak.exchange(0)
             << ",\"gain\":" << std::lround(ch.gain.load()*100) << ",\"muted\":" << ch.muted.load()
+            << ",\"effect\":" << ch.vocal.effect.load() << ",\"amount\":" << ch.vocal.amount.load()
             << ",\"depth\":" << ch.queue.depth() << ",\"frames\":" << ch.frames
             << ",\"jitter\":" << ch.jitter_ms << ",\"loss\":" << ch.gap_percent()
             << ",\"late\":" << ch.late << ",\"empty\":" << (ch.queue.starve.load() - ch.initial_empty)
@@ -50,7 +51,7 @@ inline bool panel_command(ReceiverCore& core, const char* line) {
     else if (!std::strcmp(line,"u")) core.set_master_live(true);
     else if (!std::strcmp(line,"j 0") || !std::strcmp(line,"j 1")) core.set_adaptive(line[2]=='1');
     else {
-        int value=0, idx=0;
+        int value=0, idx=0, amount=0;
         char arg=0, extra=0;
         if (std::sscanf(line,"v %d %c",&value,&extra)==1 && value>=0 && value<=100)
             core.set_master_level(value/100.f);
@@ -62,6 +63,9 @@ inline bool panel_command(ReceiverCore& core, const char* line) {
         else if (std::sscanf(line,"c %d %c %c",&idx,&arg,&extra)==2 &&
                  idx>=1 && idx<=int(kMaxChannels) && (arg=='u'||arg=='m'))
             core.set_channel_muted(idx-1,arg=='m');
+        else if (std::sscanf(line,"e %d %d %d %c",&idx,&value,&amount,&extra)==3 &&
+                 idx>=1 && idx<=int(kMaxChannels) && value>=0 && value<kEffects && amount>=0 && amount<=100)
+            core.set_channel_effect(idx-1,value,amount);
     }
     return true;
 }

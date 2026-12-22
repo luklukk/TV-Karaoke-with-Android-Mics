@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'app/src/main/cpp/queue.h'
+      - 'app/src/main/cpp/vocal.h'
       - 'linux/tauri/**'
       - 'linux/*.py'
       - 'linux/unified.sh'

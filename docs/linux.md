@@ -121,4 +121,4 @@ linux/build.sh
 .tools/roommic-linux --quantum 128 --target 12 --master 25
 ```
 
-The terminal receiver starts muted. Use `u` and `m` for master, `v 25` for master percent, `c 1 75` for channel gain, `c 1 m` or `c 1 u` for channel mute, `t 12` for queue target in ms, `s` for status and `q` to quit. For a local developer panel run `python3 linux/web.py` instead of the terminal receiver.
+The terminal receiver starts muted. Use `u` and `m` for master, `v 25` for master percent, `c 1 75` for channel gain, `c 1 m` or `c 1 u` for channel mute, `e 1 2 40` for mic 1 with effect 2 (Hall) at 40%, `t 12` for queue target in ms, `s` for status and `q` to quit. For a local developer panel run `python3 linux/web.py` instead of the terminal receiver.
