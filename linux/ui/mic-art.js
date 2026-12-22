@@ -3,7 +3,6 @@
 const MicArt = (() => {
   const TAU = Math.PI * 2;
   const NIGHT = [9, 13, 24];
-  const CLIP = [255, 86, 86];
 
   const parse = (hex) => {
     const n = (i) => parseInt(hex.slice(i, i + 2), 16);
@@ -67,21 +66,46 @@ const MicArt = (() => {
     if (part.on && part.on !== (s.live ? "live" : "muted")) return;
     if (part.mirror && !flip) drawPart(ctx, part, s, true);
     let dx = 0, dy = 0, rot = 0, sx = 1, sy = 1, alpha = part.alpha;
-    for (const [prop, a, b, c, d, e] of part.anim) {
-      if (prop === "blink") {
+    for (const [prop, a, b = 0, c = 0, d = 0, e = 0] of part.anim) {
+      if (prop === "blink") { // period, offset
         const left = (s.clock + b) % a;
         if (left < 0.16) sy *= Math.max(0.08, Math.abs(left - 0.08) / 0.08);
-        continue;
+      } else if (prop === "loop") { // speed, offset, travel x, travel y, growth; fades in and out
+        const at = (s.clock * a + b) % 1;
+        dx += c * at;
+        dy += d * at;
+        sx *= 1 + e * at;
+        sy *= 1 + e * at;
+        alpha *= Math.sin(at * Math.PI);
+      } else if (prop === "spin") { // degrees per second
+        rot += s.clock * a;
+      } else if (prop === "at") { // fixed x, y, rotation, scale
+        dx += a;
+        dy += b;
+        rot += c;
+        sx *= d;
+        sy *= d;
+      } else if (prop === "voice") { // opacity: base, gain per voice level
+        alpha *= Math.min(1, Math.max(0, a + b * s.level));
+      } else if (prop === "lit") { // lights up past a voice level: threshold, unlit opacity
+        alpha *= b + (1 - b) * Math.min(1, Math.max(0, (s.level - a) / 0.08));
+      } else if (prop === "flicker") { // period
+        const left = s.clock % a;
+        if (s.live && left < 0.3 && Math.sin(left * 90) > 0) alpha *= 0.35;
+      } else {
+        // swing, speed, phase, push per voice level, extra swing per voice level
+        const v = (a + e * s.level) * Math.sin(s.clock * b + c) + d * s.level;
+        if (prop === "x") dx += v;
+        else if (prop === "y") dy += v;
+        else if (prop === "rot") rot += v;
+        else if (prop === "o") alpha *= Math.max(0, 1 - Math.abs(a) + v);
+        else {
+          if (prop !== "sy") sx *= 1 + v; // "sx", "sy", or "s" for both
+          if (prop !== "sx") sy *= 1 + v;
+        }
       }
-      // [property, swing, speed, phase, push per voice level, extra swing per voice level]
-      const v = (a + e * s.level) * Math.sin(s.clock * b + c) + d * s.level;
-      if (prop === "x") dx += v;
-      else if (prop === "y") dy += v;
-      else if (prop === "rot") rot += v;
-      else if (prop === "sx") sx *= 1 + v;
-      else if (prop === "sy") sy *= 1 + v;
-      else if (prop === "o") alpha *= Math.max(0, 1 - Math.abs(a) + v);
     }
+    if (alpha <= 0.01) return;
     ctx.save();
     if (flip) { ctx.translate(360, 0); ctx.scale(-1, 1); }
     if (part.anim.length) {
@@ -138,49 +162,9 @@ const MicArt = (() => {
     }
   }
 
-  function drawVoice(ctx, theme, s, [cx, cy, r]) {
-    const { level } = s;
-    const hot = s.clip;
-    const first = hot > 0.1 ? mix(theme.rgb1, CLIP, hot) : theme.rgb1;
-    const second = theme.rgb2;
-    const haloR = r * (1.5 + (s.live ? 0.08 * Math.sin(s.clock * 2.4) + level * 0.5 : 0));
-    const haloA = s.live ? 0.34 + level * 0.45 : 0.12;
-    const halo = ctx.createRadialGradient(cx, cy, r * 0.5, cx, cy, haloR);
-    halo.addColorStop(0, css(first, haloA));
-    halo.addColorStop(0.6, css(second, haloA * 0.35));
-    halo.addColorStop(1, css(second, 0));
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(cx, cy, haloR, 0, TAU);
-    ctx.fill();
-    if (!s.live) return;
-    for (let i = 0; i < 3; i++) {
-      const phase = (s.clock * 0.72 + i / 3) % 1;
-      ctx.strokeStyle = css(i % 2 ? second : first, (1 - phase) * (0.12 + level * 0.6));
-      ctx.lineWidth = 3 + level * 5;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r * (1.08 + phase * (0.4 + level * 0.6)), 0, TAU);
-      ctx.stroke();
-    }
-    ctx.lineWidth = 6;
-    for (let i = 0; i < 32; i++) {
-      const angle = (-215 + 250 * i / 31) * Math.PI / 180;
-      const wave = 0.55 + 0.45 * Math.sin(s.clock * 7.5 + i * 0.72) * Math.cos(s.clock * 3.1 - i * 0.31);
-      const from = r * 1.13;
-      const to = from + 5 + level * 66 * wave;
-      ctx.strokeStyle = css(hot > 0.15 ? CLIP : mix(first, second, i / 31), 0.35 + level * 0.6);
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(angle) * from, cy + Math.sin(angle) * from);
-      ctx.lineTo(cx + Math.cos(angle) * to, cy + Math.sin(angle) * to);
-      ctx.stroke();
-    }
-  }
-
   function create(ctx, art) {
     const themes = art.themes.map((spec) => ({
       ...spec,
-      rgb1: parse(spec.primary),
-      rgb2: parse(spec.secondary),
       particle: new Path2D(art.shapes[spec.ambient.shape]),
       colors: spec.ambient.colors.map((hex) => [tone(hex, false), tone(hex, true)]),
       drawn: null,
@@ -199,7 +183,6 @@ const MicArt = (() => {
       drawAmbient(ctx, theme, s, width / scale, height / scale);
       const shake = s.clip * 5 * Math.sin(s.clock * 70);
       ctx.translate((width / scale - boxW) / 2 + shake, (height / scale - boxH) / 2);
-      drawVoice(ctx, theme, s, art.head);
       for (const part of theme.drawn) drawPart(ctx, part, s);
     };
   }

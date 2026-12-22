@@ -73,7 +73,7 @@ body {
 .pill.net.ok { color: var(--accent); }
 
 #micCanvas {
-  width: 100%;
+  width: 100vw;
   height: 34vh;
   height: 34dvh;
   min-height: 190px;
@@ -109,7 +109,6 @@ body {
 .stage.live { position: relative; gap: 8px; }
 .stage.live .brand { display: none; }
 .stage.live #micCanvas {
-  width: 100vw;
   height: 75vh;
   height: 75dvh;
 }
