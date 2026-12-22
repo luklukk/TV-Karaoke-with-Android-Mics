@@ -4,6 +4,33 @@ const {spawn} = require("node:child_process");
 const assert = require("node:assert/strict");
 const {once} = require("node:events");
 
+// Every theme must fill the stage, move by itself, and change when muted.
+async function checkThemes(phone) {
+  const size = await phone.evaluate(() => {
+    const box = document.querySelector("#micCanvas").getBoundingClientRect();
+    const toggle = document.querySelector("#liveControls").getBoundingClientRect();
+    return {mic:box.height / innerHeight, end:toggle.bottom / innerHeight, wide:document.documentElement.scrollWidth - innerWidth};
+  });
+  assert.ok(Math.abs(size.mic - 0.75) < 0.01, `Mic height ${size.mic}`);
+  assert.ok(size.end <= 1, "Controls must fit under the mic");
+  assert.ok(size.wide <= 0, "Page must not scroll sideways");
+  const frame = () => phone.evaluate(() => document.querySelector("#micCanvas").toDataURL("image/jpeg", 0.5));
+  const count = await phone.locator(".themeChip").count();
+  assert.equal(count, 7);
+  const seen = new Set();
+  for (let i = 0; i < count; i++) {
+    await phone.locator("#themeBtn").click();
+    await phone.locator(".themeChip").nth(i).click();
+    assert.ok(await phone.locator("#themes").isHidden());
+    await phone.waitForTimeout(100);
+    const first = await frame();
+    await phone.waitForTimeout(200);
+    assert.notEqual(await frame(), first, `Theme ${i} must be animated`);
+    seen.add(await phone.evaluate(() => localStorage.roommicTheme));
+  }
+  assert.equal(seen.size, count);
+}
+
 async function test() {
   const server = spawn("python3", ["tools/browser_fixture.py"], {stdio:["ignore","pipe","inherit"]});
   let browser;
@@ -68,6 +95,7 @@ async function test() {
     }
     await phone.locator("#toggleBtn").click();
     await phone.locator("#airPill.live").waitFor();
+    await checkThemes(phone);
     await phone.locator("#leaveBtn").click();
     const states = () => phone.evaluate(() => tracks.map(t => t.readyState));
     assert.deepEqual(await states(), ["ended"]);

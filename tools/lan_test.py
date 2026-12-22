@@ -180,7 +180,7 @@ try:
         assert reply == b"ROOMMIC!41748 127.0.0.1", reply
 
     # Verify browser mic static routes + WebSocket auth/RTT/audio bridge
-    for asset in ("/mic", "/mic.js", "/mic.css", "/mic-worklet.js", "/qr.js"):
+    for asset in ("/mic", "/mic.js", "/mic-art.js", "/mic-themes.json", "/mic.css", "/mic-worklet.js", "/qr.js"):
         conn = http.client.HTTPSConnection(
             *server.server_address, timeout=4, context=ssl._create_unverified_context()
         )

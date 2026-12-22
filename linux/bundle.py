@@ -29,6 +29,8 @@ with zipfile.ZipFile(target, "a", compression=zipfile.ZIP_DEFLATED) as output:
         "ui/qr.js",
         "ui/mic.html",
         "ui/mic.js",
+        "ui/mic-art.js",
+        "ui/themes/mic-themes.json",
         "ui/mic.css",
         "ui/boss.js",
         "ui/boss.css",

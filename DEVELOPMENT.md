@@ -210,3 +210,11 @@ Ubuntu unified run 50718307862 also passed, including the managed restart test a
 Previously Docker opened a direct ALSA handle at boot and kept rendering silence after the host left. The HTTPS launcher now waits for an explicit host request. Closing the last host connection mutes the room and allows ten seconds for reconnection before closing audio and discovery. End room stops the receiver immediately. Discovery, browser mic access and UDP playback belong to the room. Direct ALSA is still exclusive during a session. No desktop login, display access, Home Assistant integration or Docker socket is needed.
 
 The root build extends the standalone linux/docker/compose.yaml. The amd64 workflow now bundles that definition and a launcher with the image and offline instructions. Local loopback tests covered an unavailable engine, simultaneous host tabs, reattachment, stale controls and final audio process exit. The NUC has not been changed or tested by this update.
+
+## Mic themes
+
+`linux/ui/themes/mic-themes.json` holds the artwork for every mic theme. The browser page draws it with `linux/ui/mic-art.js`, so a change to the artwork needs no code. Each theme is its own scene. To add one, give it an entry in `themes` and draw in a 360 by 600 box. Let ground and sky run past the sides, because wide screens show more.
+
+- `f` and `s` are fill and stroke. `m` mirrors a part, `on` limits it to `live` or `muted`, `g` groups parts and `use` reuses one from `defs`.
+- `a` moves a part around pivot `p`: property, swing, speed, phase, push per voice level, extra swing per voice level. `drawPart` in `mic-art.js` lists the special moves, such as `loop`, `lit` and `voice`.
+- Paths take absolute `M L Q C Z` commands only.
