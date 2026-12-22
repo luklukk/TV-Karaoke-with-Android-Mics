@@ -259,8 +259,8 @@ try:
     # A singer hears about it when the role reaches their phone.
     server.roles.boss = guest
     ws_client_send(w2, 0x2, ping)
-    assert ws_client_recv(w2) == (0x2, ping)
-    assert ws_client_recv(w2) == (0x1, b'{"boss": true}')
+    # The server may notice the change before or after it echoes the ping.
+    assert sorted(ws_client_recv(w2) for _ in range(2)) == [(0x1, b'{"boss": true}'), (0x2, ping)]
     send("/service/status", status=403)
     send("/service/status", **{"X-RoomMic": guest})
     ws_client_send(w2, 0x2, b"\x00\x10" * 96)

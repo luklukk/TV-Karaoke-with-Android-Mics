@@ -388,6 +388,7 @@ function drawMic(now) {
   clock += dt * pace;
   flow += dt * pace * (1 + smoothLevel * 2.5);
 
+  if (!canvas.clientWidth) return; // Hidden behind the mixer tab
   // Two pixels per point is sharp enough and keeps this thread free to forward audio.
   const ratio = Math.min(2, devicePixelRatio || 1);
   const width = Math.round(canvas.clientWidth * ratio);

@@ -1,4 +1,5 @@
 :root {
+  --tabs: 0px; /* height of the boss tab bar */
   color-scheme: dark;
   --accent: #4df2c2;
   --accent2: #29c6f6;
@@ -110,7 +111,7 @@ body {
 .stage.live .brand { display: none; }
 .stage.live #micCanvas {
   height: 75vh;
-  height: 75dvh;
+  height: calc((100dvh - var(--tabs)) * 0.75);
 }
 .stage.live .pills,
 .stage.live .clip,
@@ -123,7 +124,7 @@ body {
 .stage.live .pills { top: 10px; justify-content: space-between; pointer-events: none; }
 .stage.live .clip {
   bottom: calc(100% - 75vh + 8px);
-  bottom: calc(100% - 75dvh + 8px);
+  bottom: calc(100% - (100dvh - var(--tabs)) * 0.75 + 8px);
   width: fit-content;
   margin: 0 auto;
   padding: 7px 16px;
@@ -135,18 +136,18 @@ body {
 .stage.live .themes {
   z-index: 2;
   bottom: calc(100% - 75vh + 4px);
-  bottom: calc(100% - 75dvh + 4px);
+  bottom: calc(100% - (100dvh - var(--tabs)) * 0.75 + 4px);
   padding: 8px;
   border-radius: 20px;
   border: 1px solid var(--border);
   background: rgba(13, 18, 32, 0.92);
 }
 .stage.live .themes:not(.open) { display: none; }
-body:has(.stage.live) { padding-top: 0; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+body:has(.stage.live) { padding-top: 0; padding-bottom: max(12px, var(--tabs), env(safe-area-inset-bottom)); }
 
 @media (orientation: landscape) and (max-height: 520px) {
   .stage.live { width: 100%; flex-direction: row; justify-content: center; }
-  .stage.live #micCanvas { flex: 1 1 0; width: 0; height: 100vh; height: 100dvh; }
+  .stage.live #micCanvas { flex: 1 1 0; width: 0; height: 100vh; height: calc(100dvh - var(--tabs)); }
   .stage.live .controls { flex: 0 0 260px; }
   .stage.live .themes { bottom: 8px; right: 276px; }
   .stage.live .pills, .stage.live .clip { right: 276px; }

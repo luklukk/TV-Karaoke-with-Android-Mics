@@ -32,6 +32,8 @@ If you wipe the PC now and then, see [reinstall after a wipe](docs/linux.md#rein
 4. Start with the amp low. Unmute one phone, check its meter, then unmute Master. Raise gain gradually. **Mute all** or **Esc** silences the vocal mix. Keep the hardware volume control within reach. A limiter cannot prevent acoustic feedback.
 
    RoomMic evens out each voice and adds up to 12 dB, so set loudness with the mixer and leave **Mic boost** at 100% unless a phone is very quiet. Each mic has its own effect menu with Room, Hall, Echo and Double, and a slider for the amount.
+
+   Singers tap **Theme** on their mic page to pick one of seven animated mics.
 5. **End room** disconnects the singers and leaves the music playing. Closing the window also ends the room. Close Android capture with **Leave Stage**.
 
 The first person to join in a browser is the boss. Their page gets a **Mixer** tab next to the mic, which works from a laptop too. If the boss is gone for two minutes, the role passes to the browser singer who joined earliest and is still connected. The desktop window always has the mixer. To pick a new boss, end the room and start another. The Android app cannot be the boss.

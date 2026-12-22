@@ -8,7 +8,7 @@ RoomMic runs as a Tauri desktop app. The Docker receiver was removed because res
 
 CI builds the package, installs it, and drives the window on a virtual display. It also mixes an encrypted test mic with another player through one virtual output, then checks that muting vocals preserves the other signal. Physical playback alongside Chromium and KaraFun still needs verification.
 
-Source is 0.8.0. The latest signed release is 0.7.1, which predates the browser mic. Hold the next signed release until the hardware test below passes.
+Source is 0.9.0. The latest signed release is 0.7.1, which predates the browser mic. Hold the next signed release until the hardware test below passes.
 
 ## Install on the media PC
 

@@ -2,6 +2,10 @@
 
 Use the [current setup guide](README.md) for installation. Older entries describe specific revisions and hardware trials. They may mention superseded settings and tools.
 
+## 2026-12-22 · 0.9.0 combines vocals, joining and themes
+
+The desktop app is 0.9.0 and the LAN package is 0.8.0. The boss's tab bar covered the stage buttons once the mic filled 75% of the screen, so the mic now takes 75% of the space above that bar. Its artwork stops drawing while the mixer tab is open.
+
 ## 2026-12-22 · Louder vocals and effects
 
 Mics clipped before they were loud. Phone boost was cut off hard at full scale, while the receiver lowered the default voice by about 14.5 dB and then ran it through `x/(1+|x|)`, which bends every level and never reaches full output. Raising boost to compensate only clipped the phone. Senders now limit instead of cutting. The receiver levels each voice with 12 dB of makeup and uses a limiter that is linear below −1 dBFS.

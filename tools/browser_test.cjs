@@ -7,9 +7,11 @@ const {once} = require("node:events");
 // Every theme must fill the stage, move by itself, and change when muted.
 async function checkThemes(phone) {
   const size = await phone.evaluate(() => {
+    const tabs = document.querySelector("#tabs").getBoundingClientRect().height;
+    const room = innerHeight - tabs;
     const box = document.querySelector("#micCanvas").getBoundingClientRect();
     const toggle = document.querySelector("#liveControls").getBoundingClientRect();
-    return {mic:box.height / innerHeight, end:toggle.bottom / innerHeight, wide:document.documentElement.scrollWidth - innerWidth};
+    return {mic:box.height / room, end:toggle.bottom / room, wide:document.documentElement.scrollWidth - innerWidth};
   });
   assert.ok(Math.abs(size.mic - 0.75) < 0.01, `Mic height ${size.mic}`);
   assert.ok(size.end <= 1, "Controls must fit under the mic");
@@ -58,8 +60,15 @@ async function test() {
     const url = await host.locator("#qrUrl").innerText();
     assert.equal(url, link);
     await host.locator("#closeQr").click();
+    // The boss sets an effect here, and it reaches the receiver.
+    await host.locator(".effect select").first().selectOption({label:"Hall"});
     if (process.env.SHOTS) await boss.screenshot({path:process.env.SHOTS + "/mixer-tab.png"});
     assert.ok(await boss.evaluate(() => connected), "The mic stays on behind the mixer");
+    // The themes also fit above the boss's tab bar.
+    await boss.locator("#micTab").click();
+    await boss.locator("#toggleBtn").click();
+    await checkThemes(boss);
+    await boss.locator("#mixerTab").click();
     // A reload keeps the mixer and the room code.
     await boss.reload();
     await boss.locator("#mixerTab").click();

@@ -1,4 +1,5 @@
-body.boss { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+:root:has(body.boss) { --tabs: calc(61px + env(safe-area-inset-bottom)); }
+body.boss { padding-bottom: calc(var(--tabs) + 15px); }
 #tabs {
   position: fixed;
   inset: auto 0 0;
@@ -27,7 +28,7 @@ body.boss { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
   inset: 0;
   z-index: 2;
   width: 100%;
-  height: calc(100% - 61px - env(safe-area-inset-bottom));
+  height: calc(100% - var(--tabs));
   border: 0;
   background: #0f1620;
 }
