@@ -135,7 +135,7 @@ case "${1:-}" in
 cert, link = pathlib.Path("/etc/roommic/data/link").read_text().splitlines()
 url = urllib.parse.urlsplit(link)
 from lan import address
-client = http.client.HTTPSConnection(address(), url.port, timeout=2, context=ssl._create_unverified_context())
+client = http.client.HTTPSConnection(address(), 8080, timeout=2, context=ssl._create_unverified_context())
 client.connect()
 if hashlib.sha256(client.sock.getpeercert(True)).hexdigest().upper() != cert.split()[-1]: raise SystemExit(1)
 client.request("POST","/service/status","",{"Host":url.netloc,"Origin":"https://"+url.netloc,"X-RoomMic":url.fragment})

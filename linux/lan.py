@@ -398,9 +398,11 @@ class LanMixer(ThreadingHTTPServer):
         if not self.on_demand:
             self.start_discovery()
 
-        self.authority = (
-            self.advertised_host if self.server_port == 443 else f"{self.advertised_host}:{self.server_port}"
-        )
+        # Compose publishes standard HTTPS while the unprivileged listener stays on 8080.
+        public_port = int(os.getenv("ROOMMIC_HTTPS_PORT", self.server_port)) if DOCKER else self.server_port
+        self.authority = self.advertised_host
+        if public_port != 443:
+            self.authority += f":{public_port}"
         self.origin = "https://" + self.authority
 
     def start_discovery(self):

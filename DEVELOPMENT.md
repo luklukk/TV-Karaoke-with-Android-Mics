@@ -4,7 +4,7 @@ Use the [current setup guide](README.md) for installation. Older entries describ
 
 ## Docker browser port
 
-Docker serves the mixer and guest microphones over HTTPS on TCP 8080. Both Compose variants publish the same port that the receiver listens on. Existing installations keep the saved private token and need a new bookmark. Native Linux defaults and UDP ports remain unchanged.
+Docker serves the mixer and guest microphones on the standard HTTPS port 443. Both Compose variants map it to the non-root listener on 8080. The mixer link and guest QR omit the default port. Existing installations keep the saved private token and need a new bookmark. Native Linux defaults and UDP ports remain unchanged.
 
 ## 2026-12-22 · Docker bridge networking
 

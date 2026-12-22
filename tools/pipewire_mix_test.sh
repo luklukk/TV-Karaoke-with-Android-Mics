@@ -80,7 +80,8 @@ assert network["Networks"]["roommic_default"]["IPAddress"] != os.environ["ROOMMI
 ports = network["Ports"]
 assert set(ports) == {"8080/tcp", "41748/udp", "41747/udp"}, ports
 for name, bindings in ports.items():
-    assert bindings == [{"HostIp": os.environ["ROOMMIC_IP"], "HostPort": name.split("/")[0]}], bindings
+    public_port = "443" if name == "8080/tcp" else name.split("/")[0]
+    assert bindings == [{"HostIp": os.environ["ROOMMIC_IP"], "HostPort": public_port}], bindings
 print("Private Compose bridge and three LAN-only port mappings verified")
 '
 echo "Single unprivileged receiver, generated defaults, custom settings, identity migration and recreation passed"

@@ -19,7 +19,8 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 cert, link = sys.stdin.read().splitlines()
 url = urlsplit(link)
 assert url.hostname == os.environ["ROOMMIC_IP"]
-assert url.port == 8080
+assert url.scheme == "https" and url.port is None
+assert url.netloc == url.hostname
 headers = {"Origin": "https://" + url.netloc, "X-RoomMic": url.fragment}
 
 
