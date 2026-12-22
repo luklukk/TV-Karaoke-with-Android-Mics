@@ -1,19 +1,121 @@
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
+use std::net::Shutdown;
+use std::os::unix::net::UnixStream;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tauri::{ipc::Channel, Manager, State, WebviewWindow};
 
+const KARAFUN: &str = "https://www.karafun.com/web/";
+
+/// The window is one host of a LAN room. It joins the background service when
+/// that runs, otherwise it starts its own server and keeps it until it closes.
+#[derive(Default)]
+struct Mixer {
+    server: Option<Child>,
+    message: Arc<Mutex<String>>,
+    panel: Option<UnixStream>,
+    active: bool,
+    closed: bool,
+}
+
 #[derive(Clone, Default)]
-struct Engine(Arc<Mutex<Option<Child>>>);
+struct Engine(Arc<Mutex<Mixer>>);
+
+fn resources(mode: &str) -> std::io::Result<Command> {
+    let mut command = Command::new("/usr/bin/python3");
+    command.arg("-I").arg(std::env::current_exe()?).arg(mode);
+    Ok(command)
+}
+
+fn socket() -> Result<std::path::PathBuf, String> {
+    let dir = std::env::var_os("XDG_RUNTIME_DIR")
+        .ok_or("No desktop session found. Open RoomMic from the signed-in desktop.")?;
+    Ok(std::path::PathBuf::from(dir).join("roommic-lan/panel.sock"))
+}
 
 impl Engine {
-    fn stop(&self) {
-        if let Some(mut child) = self.0.lock().unwrap().take() {
-            drop(child.stdin.take());
-            let _ = child.kill();
-            let _ = child.wait();
+    fn launch(&self, mixer: &mut Mixer) -> Result<(), String> {
+        let fail = |e| format!("Could not start the RoomMic server: {e}");
+        let mut child = resources("lan").map_err(fail)?.arg("--desktop")
+            .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped())
+            .spawn().map_err(fail)?;
+        let errors = child.stderr.take().unwrap();
+        let message = Arc::new(Mutex::new(String::new()));
+        mixer.message = message.clone();
+        std::thread::spawn(move || {
+            for line in BufReader::new(errors).lines().map_while(Result::ok) {
+                eprintln!("{line}");
+                *message.lock().unwrap() = line.rsplit("error: ").next().unwrap().to_owned();
+            }
+        });
+        mixer.server = Some(child);
+        Ok(())
+    }
+
+    fn connect(&self) -> Result<UnixStream, String> {
+        let path = socket()?;
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            {
+                let mut mixer = self.0.lock().unwrap();
+                if mixer.closed { return Err("Window closed".into()); }
+                if let Ok(stream) = UnixStream::connect(&path) {
+                    mixer.panel = Some(stream.try_clone().map_err(|e| e.to_string())?);
+                    return Ok(stream);
+                }
+                let mut exited = false;
+                if let Some(server) = mixer.server.as_mut() {
+                    exited = server.try_wait().map_err(|e| e.to_string())?.is_some();
+                } else {
+                    self.launch(&mut mixer)?;
+                }
+                if exited {
+                    mixer.server = None;
+                    let message = mixer.message.clone();
+                    drop(mixer);
+                    // Let the reader collect the final line after the exit.
+                    std::thread::sleep(Duration::from_millis(100));
+                    let text = message.lock().unwrap().clone();
+                    return Err(if text.is_empty() { "RoomMic server stopped".into() } else { text });
+                }
+            }
+            if Instant::now() > deadline {
+                return Err("RoomMic server did not respond. Close the window and try again.".into());
+            }
+            std::thread::sleep(Duration::from_millis(100));
         }
+    }
+
+    fn run(&self, events: &Channel<Value>) -> Result<(), String> {
+        let stream = self.connect()?;
+        let mut received = false;
+        for line in BufReader::new(stream).lines().map_while(Result::ok) {
+            let Ok(data) = serde_json::from_str::<Value>(&line) else { break };
+            if let Some(error) = data["error"].as_str() { return Err(error.into()); }
+            received = true;
+            if events.send(data).is_err() { break; }
+        }
+        if received { return Ok(()); }
+        Err("Receiver did not start. Check the output and try again.".into())
+    }
+
+    fn close(&self) {
+        let mut mixer = self.0.lock().unwrap();
+        mixer.closed = true;
+        if let Some(panel) = mixer.panel.take() {
+            let _ = panel.shutdown(Shutdown::Both);
+        }
+        let Some(mut server) = mixer.server.take() else { return };
+        // Closing its input asks the server to end the room and exit.
+        drop(server.stdin.take());
+        for _ in 0..40 {
+            if !matches!(server.try_wait(), Ok(None)) { return; }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let _ = server.kill();
+        let _ = server.wait();
     }
 }
 
@@ -23,7 +125,7 @@ fn valid(command: &str) -> bool {
             && value.parse::<u8>().is_ok_and(|v| (low..=high).contains(&v))
     }
     match command.split(' ').collect::<Vec<_>>().as_slice() {
-        ["m" | "u" | "q" | "heartbeat"] => true,
+        ["m" | "u" | "q" | "heartbeat"] | ["j", "0" | "1"] => true,
         ["v", v] => number(v, 0, 100),
         ["t", t] => number(t, 2, 80),
         ["c", i, v] => number(i, 1, 4) && (matches!(*v, "m" | "u") || number(v, 0, 150)),
@@ -36,9 +138,9 @@ fn control(engine: State<'_, Engine>, line: String) -> Result<(), String> {
     if !valid(&line) {
         return Err("Invalid mixer command".into());
     }
-    let mut guard = engine.0.lock().unwrap();
-    let input = guard.as_mut().and_then(|p| p.stdin.as_mut()).ok_or("Receiver stopped")?;
-    writeln!(input, "{line}").map_err(|e| e.to_string())
+    let mut mixer = engine.0.lock().unwrap();
+    let panel = mixer.panel.as_mut().ok_or("Receiver stopped")?;
+    writeln!(panel, "{line}").map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -49,46 +151,51 @@ fn fullscreen(window: WebviewWindow) -> tauri::Result<()> {
 #[tauri::command]
 fn start(engine: State<'_, Engine>, events: Channel<Value>) -> Result<(), String> {
     let engine = engine.inner().clone();
-    let mut guard = engine.0.lock().unwrap();
-    if guard.is_some() {
-        return Err("Receiver already running. Try again shortly.".into());
+    {
+        let mut mixer = engine.0.lock().unwrap();
+        if mixer.active {
+            return Err("Receiver already running. Try again shortly.".into());
+        }
+        mixer.active = true;
     }
-    let path = std::env::current_exe().map_err(|e| e.to_string())?;
-    let mut child = Command::new(path)
-        .arg("--desktop-panel")
-        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
-        .spawn().map_err(|e| format!("Could not launch roommic-linux: {e}"))?;
-    let output = child.stdout.take().unwrap();
-    let errors = child.stderr.take().unwrap();
-    *guard = Some(child);
-    drop(guard);
     std::thread::spawn(move || {
-        let log = std::thread::spawn(move || BufReader::new(errors).lines().map_while(Result::ok).last());
-        for line in BufReader::new(output).lines().map_while(Result::ok) {
-            let Ok(data) = serde_json::from_str::<Value>(&line) else { break };
-            if events.send(data).is_err() { break; }
+        let result = engine.run(&events);
+        {
+            let mut mixer = engine.0.lock().unwrap();
+            mixer.panel = None;
+            mixer.active = false;
         }
-        let mut guard = engine.0.lock().unwrap();
-        let mut failure = None;
-        if let Some(mut child) = guard.take() {
-            drop(child.stdin.take());
-            if !child.wait().is_ok_and(|s| s.success()) {
-                failure = Some(log.join().ok().flatten().unwrap_or_else(|| "Receiver failed".into()));
-            }
-        }
-        drop(guard);
-        let _ = events.send(json!({"ended":true,"error":failure}));
+        let _ = events.send(json!({"ended":true,"error":result.err()}));
     });
+    Ok(())
+}
+
+#[tauri::command]
+async fn outputs() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let result = resources("outputs").and_then(|mut c| c.arg("--json").output())
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&result.stdout).map_err(|e| e.to_string())
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn karafun() -> Result<(), String> {
+    // A fixed address. The page cannot ask the desktop to open anything else.
+    let mut child = Command::new("xdg-open").arg(KARAFUN)
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+        .spawn().map_err(|e| format!("Could not open a browser: {e}"))?;
+    std::thread::spawn(move || child.wait());
     Ok(())
 }
 
 fn desktop() {
     tauri::Builder::default()
         .manage(Engine::default())
-        .invoke_handler(tauri::generate_handler![start, control, fullscreen])
+        .invoke_handler(tauri::generate_handler![start, control, fullscreen, outputs, karafun])
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
-                window.state::<Engine>().stop();
+                window.state::<Engine>().close();
             }
         })
         .run(tauri::generate_context!())
@@ -99,16 +206,16 @@ fn desktop() {
 mod tests {
     #[test]
     fn mixer_commands_only() {
-        for command in ["q","m","u","heartbeat","v 100","c 1 m","c 4 150","t 2"] {
+        for command in ["q","m","u","heartbeat","j 0","j 1","v 100","c 1 m","c 4 150","t 2"] {
             assert!(super::valid(command));
         }
-        for command in ["m\nu","v 101","t 81","c 5 u","c 0 m","c 1 151","--key"] {
+        for command in ["m\nu","j 2","a 128 3","v 101","t 81","c 5 u","c 0 m","c 1 151","--key"] {
             assert!(!super::valid(command));
         }
     }
 }
 
-// The audio engine is linked into this ELF. Each receiver runs in its own process
+// The audio engine is linked into this ELF. The LAN server runs it as a child process
 // so PipeWire and signal handlers never share the Tauri main loop.
 fn receiver(args: &[std::ffi::OsString]) -> i32 {
     use std::ffi::{c_char, CString};
@@ -125,28 +232,6 @@ fn receiver(args: &[std::ffi::OsString]) -> i32 {
     unsafe { roommic_receiver(strings.len() as i32, argv.as_mut_ptr()) }
 }
 
-fn desktop_panel() -> std::io::Result<i32> {
-    use std::io::{self, ErrorKind};
-    use std::os::unix::net::UnixStream;
-    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") {
-        let path = std::path::PathBuf::from(dir).join("roommic-lan/panel.sock");
-        match UnixStream::connect(path) {
-            Ok(mut input) => {
-                let mut output = input.try_clone()?;
-                std::thread::spawn(move || {
-                    let _ = io::copy(&mut io::stdin().lock(), &mut output);
-                    let _ = output.shutdown(std::net::Shutdown::Write);
-                });
-                io::copy(&mut input, &mut io::stdout().lock())?;
-                return Ok(0);
-            }
-            Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::ConnectionRefused) => (),
-            Err(e) => return Err(e),
-        }
-    }
-    Ok(receiver(&["--panel".into()]))
-}
-
 fn main() {
     use std::env;
     use std::os::unix::process::CommandExt;
@@ -160,18 +245,14 @@ fn main() {
     match mode.as_ref() {
         "gui" | "" if graphical => desktop(),
         "gui" => { eprintln!("No graphical display. Run roommic lan over SSH."); exit(2); }
-        "--desktop-panel" => match desktop_panel() {
-            Ok(code) => exit(code),
-            Err(e) => { eprintln!("Mixer connection failed: {e}"); exit(1); }
-        },
         "--panel" => exit(receiver(&args)),
         "terminal" => exit(receiver(&args[1..])),
-        "lan" | "cli" | "service" => {
+        "lan" | "cli" | "service" | "outputs" => {
             let error = Command::new("/usr/bin/python3").arg("-I").arg(env::current_exe().unwrap()).args(&args).exec();
             eprintln!("Python 3 is required for LAN control: {error}"); exit(1);
         }
         "--version" | "-V" => println!("RoomMic {}", env!("CARGO_PKG_VERSION")),
-        "" | "help" | "--help" | "-h" => println!("RoomMic {}\n\n  roommic gui       Desktop mixer (default with a display)\n  roommic lan       Shared HTTPS mixer for laptops (alias: cli)\n  roommic terminal  Interactive audio receiver without web control\n  roommic service   Manage the installed boot service and signed updates\n\nUse --help after a command for options.", env!("CARGO_PKG_VERSION")),
+        "" | "help" | "--help" | "-h" => println!("RoomMic {}\n\n  roommic gui       Desktop mixer (default with a display)\n  roommic lan       Shared HTTPS mixer for laptops (alias: cli)\n  roommic terminal  Interactive audio receiver without web control\n  roommic service   Manage the installed boot service and signed updates\n  roommic outputs   Show which speakers RoomMic and the browser use\n\nUse --help after a command for options.", env!("CARGO_PKG_VERSION")),
         _ => { eprintln!("Unknown command. Run roommic --help."); exit(2); }
     }
 }

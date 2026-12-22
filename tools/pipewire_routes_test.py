@@ -4,7 +4,7 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "linux/docker"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "linux"))
 from routes import parse_graph, summarize
 
 

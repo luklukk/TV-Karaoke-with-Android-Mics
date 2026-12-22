@@ -98,15 +98,8 @@ dialog .serviceRow {margin-top:22px;justify-content:flex-end}
   .serviceInfo {width:100%}
 }
 
-#alsa summary span {display:inline-block;color:var(--mint);font-size:14px;margin-left:8px}
-#alsa .serviceRow {margin-top:18px;align-items:flex-end}
-#alsa select {font:inherit;color:inherit;background:#212d3b;border:1px solid #3d495a;border-radius:9px;padding:9px 14px}
-#alsa .adaptive,#pwJitter .adaptive {display:flex;align-items:center;gap:10px;margin:16px 0 0;font:600 16px system-ui;text-transform:none;letter-spacing:0;color:inherit;cursor:pointer}
-#adaptive,#pwAdaptive {width:20px;height:20px;accent-color:var(--mint)}
-#alsa p {font-size:14px;color:var(--muted)}
-#alsa #audioResult {color:var(--mint)}
-#alsa #audioResult.warn {color:var(--red)}
-#applyAudio:enabled {color:var(--mint);border-color:var(--mint)}
+#jitter .adaptive {display:flex;align-items:center;gap:10px;margin:16px 0 0;font:600 16px system-ui;text-transform:none;letter-spacing:0;color:inherit;cursor:pointer}
+#adaptive {width:20px;height:20px;accent-color:var(--mint)}
 #karafun {display:inline-flex;align-items:center;border:1px solid #32635d;border-radius:9px;background:#142929;color:var(--mint);padding:10px 16px;font-weight:600;text-decoration:none;white-space:nowrap}
 #karafun:hover {filter:brightness(1.25)}
 @media(max-width:760px){#karafun {padding:9px}}
@@ -125,7 +118,7 @@ dialog .serviceRow {margin-top:22px;justify-content:flex-end}
 #hostRoom {margin:22px 0 8px;width:100%;padding:16px;background:var(--mint);color:#0d121a;border:0;font-size:20px}
 body.idle main > :is(.room,.title,#mixer,details),body.idle #panic,body.idle #run {display:none}
 
-#routes {margin:14px 0;padding:16px 22px;background:#151e2a;border:1px solid var(--line);border-radius:16px}
+#routes {margin:18px 0 0;padding:16px 22px;background:#151e2a;border:1px solid var(--line);border-radius:16px}
 #routes p,#routeList {font-size:14px;overflow-wrap:anywhere}
 #routeList {color:var(--mint);line-height:1.7}
 #routes .warn {color:var(--red)}

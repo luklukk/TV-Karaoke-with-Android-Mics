@@ -18,9 +18,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 cert, link = sys.stdin.read().splitlines()
 url = urlsplit(link)
-assert url.hostname == os.environ["ROOMMIC_IP"]
-assert url.scheme == "https" and url.port == 8443
-assert url.netloc == f"{url.hostname}:8443"
+assert url.scheme == "https" and url.port == 41749
 headers = {"Origin": "https://" + url.netloc, "X-RoomMic": url.fragment}
 
 
@@ -66,13 +64,16 @@ def amplitude(data, hz):
 
 
 status = json.load(post("/service/status"))
-assert status["backend"] == "pipewire" and not status["active"]
+assert status["onDemand"] and not status["managed"]
 headers["X-RoomMic-Instance"] = status["instance"]
 outputs = json.load(post("/service/audio"))
 assert any(s["name"] == "roommic_test" for s in outputs["outputs"]), outputs
-headers["X-RoomMic-Start"] = "1"
+# Join the room that the desktop window opened.
+for _ in range(50):
+    if json.load(post("/service/status"))["active"]:
+        break
+    time.sleep(0.1)
 stream = post("/stream")
-headers.pop("X-RoomMic-Start")
 headers["X-Session"] = json.loads(stream.readline())["session"]
 room = json.loads(stream.readline())
 assert room["ip"] == url.hostname
@@ -85,7 +86,7 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as discovery:
 cipher = AESGCM(hashlib.pbkdf2_hmac("sha256", code.encode(), b"roommic-v1", 10000, 16))
 initial = json.loads(stream.readline())
 assert initial["target"] == 10 and initial["master"] == 21, initial
-assert initial["backend"] == "PipeWire" and initial["adaptive"] and not initial["live"]
+assert initial["adaptive"] and not initial["live"]
 post("/control", "j 0", 204)
 assert any(not json.loads(stream.readline())["adaptive"] for _ in range(25))
 post("/control", "j 1", 204)

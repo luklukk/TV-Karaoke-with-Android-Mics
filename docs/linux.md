@@ -1,38 +1,88 @@
-# Linux without Docker
+# RoomMic on Linux
 
-Use this guide for the native desktop window, terminal or systemd service. For on-demand rooms and shared playback see [Docker](../linux/docker/README.md). Run only one receiver per address. Stop any other RoomMic service before switching.
+The desktop app is the main way to run RoomMic. The same package also has a terminal receiver, a foreground LAN server and a background service. Run only one receiver per computer.
 
 ## Build and install
 
-The unified target is Ubuntu 24.04 amd64. Install stable Rust and Cargo on the build machine. Run from the repository root.
+[Download a build](../README.md#install) or make one on Ubuntu 24.04 amd64 with stable Rust and Cargo. Run from the repository root.
 
 ```sh
 sudo apt install --no-install-recommends build-essential pkg-config libpipewire-0.3-dev libssl-dev libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
 linux/unified.sh
-apt -s install --no-install-recommends ./build/roommic_0.7.2_amd64.deb
-sudo apt install --no-install-recommends ./build/roommic_0.7.2_amd64.deb
-systemctl --user daemon-reload
+sudo apt install ./build/roommic_*_amd64.deb
 ```
 
-Review the simulated upgrade first. The installer keeps the `roommic-lan` package identity for migration and includes the service units. The executable `build/roommic-0.7.2-linux-amd64` works directly with the required GTK, WebKitGTK, PipeWire, OpenSSL and Python 3.12 runtimes. Use it in place of `roommic` for foreground commands. [Releases](https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases) and CI builds may represent different revisions.
+The Debian package is named `roommic-lan` so that it upgrades earlier installs. The executable `build/roommic-*-linux-amd64` also works directly when the same runtime libraries are present.
 
 | Command | Behavior |
 | --- | --- |
-| `roommic` | Opens the desktop mixer when a display is available and shows help over headless SSH |
-| `roommic gui` | Opens Tauri and joins the current user's running unified LAN room, or starts a local-only room |
-| `roommic lan` or `roommic cli` | Starts a foreground HTTPS mixer and prints its private link |
-| `roommic terminal` | Runs the native interactive terminal mixer without a web server |
-| `roommic service status` | Checks the installed background receiver and timer |
-| `roommic service link` | Shows the private service link and TLS fingerprint |
-| `roommic --version` | Prints the installed executable version |
+| `roommic` | Opens the desktop app when a display is available and shows help over headless SSH |
+| `roommic outputs` | Lists the speakers and which of them RoomMic and the browser use |
+| `roommic lan` | Starts a foreground HTTPS mixer without a window and prints its private link |
+| `roommic terminal` | Runs the interactive terminal mixer without a web server |
+| `roommic service link` | Shows the private link and TLS fingerprint |
+| `roommic --version` | Prints the installed version |
 
-Start LAN mode first if you want the window and browser to control the same native room. The desktop attaches over a per-user Unix socket. It cannot attach to the Docker container. Closing an attached window leaves the service running. Closing a standalone window ends its local room. Esc mutes when focused and F11 toggles fullscreen.
+The desktop app runs its own LAN server on TCP 41749, so guest QR codes and the control link work without extra setup. The server stays reachable between rooms and stops when the window closes. Phones cannot keep a room open. If a browser host starts a room and closes its last tab while the window is idle, the room ends after ten seconds.
 
-A foreground `roommic lan` process requires an open terminal. Open its full private HTTPS link and verify the fingerprint before accepting the certificate. The launcher generates a new identity each time. Use the installed service for persistent identity. Android works with every Linux receiver. Browser mics need an HTTPS LAN server. No guest QR appears in standalone desktop or localhost mode.
+If the optional service below is running for the same account, the window joins that room instead. Closing the window then leaves the room running. Esc mutes when the window has focus and F11 toggles fullscreen.
+
+## Settings
+
+Defaults suit most setups. To change them, create `~/.config/roommic-lan/settings.json` as the account that runs RoomMic. Include only the settings you want to change, then reopen RoomMic. Command-line flags take precedence.
+
+```json
+{
+  "bind": "",
+  "sink": "",
+  "quantum": 128,
+  "target": 12,
+  "master": 25
+}
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `bind` | Private IPv4 address to use. Empty follows the default network route, which moves from Wi-Fi to Ethernet on its own. |
+| `sink` | PipeWire name of a fixed output, shown by `roommic outputs`. Empty follows the desktop's default output. |
+| `quantum` | Requested PipeWire frames per callback. Choose 64, 96, 128, 256 or 512. |
+| `target` | Initial microphone queue in ms, 2–80. |
+| `master` | Initial vocal mix volume in percent, 1–100. Rooms always start muted. |
+
+The queue adapts by default. Each singer can gain up to 8 ms after dropouts, and the reserve shrinks as playback stabilizes. Turn it off under **Jitter buffer** for fixed tests.
+
+## Silent speakers
+
+**Only Dummy Output** means the account running RoomMic cannot reach the sound card. On a desktop PC the card belongs to whoever is signed in at the screen. Compare the two accounts with `loginctl list-sessions`, then open RoomMic from the one on `seat0`. `roommic outputs` should list the real speakers.
+
+If the speakers are listed but silent, check that RoomMic and the browser show under the same output, that Master is unmuted, and that the system volume is up. Select the analog output in the sound settings when an amplifier is on the headphone jack.
+
+## Reinstall after a wipe
+
+Keep three things on a drive that survives: the `.deb`, the settings file and the saved identity. The identity keeps the control link and certificate the same, so bookmarks still work if the IP address is unchanged. It contains private keys, so store the backup where only you can read it.
+
+Back up as the account that runs RoomMic. The files appear after the first run. Leave out `settings.json` if you never made one.
+
+```sh
+umask 077
+tar -C ~ -czf roommic-backup.tgz .config/roommic-lan/settings.json .local/state/roommic-lan/{token,server.pem,server.key}
+```
+
+After the wipe, install the package from an administrator account. Then restore as the signed-in account before opening RoomMic.
+
+```sh
+sudo apt install ./roommic_*_amd64.deb
+tar -C ~ -xzf roommic-backup.tgz
+mkdir -p ~/.config/autostart && cp /usr/share/applications/roommic.desktop ~/.config/autostart/
+```
+
+## Move from the Docker receiver
+
+The Docker receiver was removed in 0.8.0. Stop and remove the old container first, because it uses the same UDP ports. Its files use the same formats. To keep the settings and link, copy `config/roommic.json` to `~/.config/roommic-lan/settings.json`, and `token`, `server.pem` and `server.key` from `data` to `~/.local/state/roommic-lan/`. Make the signed-in account their owner and keep them private with `chmod 600`. Clear `bind` if the address has changed. The mixer port is now 41749, so replace old bookmarks.
 
 ## Optional user service
 
-Run as the PipeWire user after installing the Debian package. For boot without login, enable lingering only if desired. Check that the user has access to a physical audio sink after reboot. Lingering cannot provide device permissions or a graphical desktop for Chromium.
+Run as the PipeWire user after installing the Debian package. The desktop app does not need this service. It suits a receiver that should run without a window. For boot without login, enable lingering only if desired. Check that the user has access to a physical audio sink after reboot. Lingering cannot provide device permissions or a graphical desktop for Chromium.
 
 ```sh
 sudo loginctl enable-linger "$USER"
@@ -41,7 +91,7 @@ roommic-service link
 wpctl status
 ```
 
-Omit `--auto-update` to leave scheduled checks off on a fresh install. Keep the link and files in `~/.local/state/roommic-lan/` private. For several network interfaces, put `ROOMMIC_OPTIONS="--bind 192.168.1.25"` in `~/.config/roommic-lan/environment` with your own address and restart the service. Verify the fingerprint again after an address change.
+Omit `--auto-update` to leave scheduled checks off on a fresh install. Keep the link and files in `~/.local/state/roommic-lan/` private. The service reads the same [settings](#settings). Extra flags can go in `~/.config/roommic-lan/environment` as `ROOMMIC_OPTIONS="--no-mdns"`. Restart the service after a change. Verify the fingerprint again after an address change.
 
 | Command as the normal user | Action |
 | --- | --- |

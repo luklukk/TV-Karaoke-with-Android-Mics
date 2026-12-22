@@ -17,6 +17,7 @@ with zipfile.ZipFile(target, "a", compression=zipfile.ZIP_DEFLATED) as output:
         "lan.py",
         "web.py",
         "mic_bridge.py",
+        "routes.py",
         "local_panel.py",
         "daemon_state.py",
         "manage.py",

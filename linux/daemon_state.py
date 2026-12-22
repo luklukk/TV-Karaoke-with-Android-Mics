@@ -1,4 +1,4 @@
-"""Per-user identity, readiness and activity for the systemd receiver."""
+"""Per-user identity, readiness and activity for the service and the desktop app."""
 
 from contextlib import contextmanager
 import fcntl
@@ -11,10 +11,7 @@ import socket
 import subprocess
 import time
 
-STATE = (
-    Path("/etc/roommic/data") if os.environ.get("ROOMMIC_DOCKER") == "1"
-    else Path.home() / ".local/state/roommic-lan"
-)
+STATE = Path.home() / ".local/state/roommic-lan"
 
 
 def save(path, contents):
@@ -118,8 +115,7 @@ class Monitor:
         if self.idle != idle:
             save(STATE / "activity", "idle" if idle else "busy")
             self.idle = idle
-        # The Docker host owns its LAN address. Only probe a native listener.
-        if self.server.server_address[0] != "0.0.0.0" and now >= self.next_check:
+        if now >= self.next_check:
             self.next_check = now + 30
             # A changed DHCP lease requires new bindings and a new IP certificate.
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:

@@ -2,23 +2,13 @@
 
 Use the [current setup guide](README.md) for installation. Older entries describe specific revisions and hardware trials. They may mention superseded settings and tools.
 
-## Reusable Docker receiver
+## 2026-12-22 · Desktop app replaces Docker
 
-The shared PipeWire service is defined in `linux/docker/compose.base.yaml`. The standalone file adds LAN port mappings. Parent projects can extend the base with their own inline address, published ports and storage. The Docker workflow checks the resolved model from a nested checkout without RoomMic environment variables.
+Docker was meant to make the receiver a portable part of a homelab that is wiped now and then. It needed the signed-in user's PipeWire socket and UID, matching mounts, published ports and boot ordering, so it was harder to restore than a package. On the media PC the container used the SSH account's PipeWire and reached only Dummy Output. The Docker receiver, its exclusive ALSA backend and their tests were removed. Their source remains in Git at `601bb18`.
 
-## Docker browser port
+The desktop app now starts the LAN server itself, so a standalone window offers the guest mic QR, discovery, a control link and the output check. It warns when only a dummy output exists. The link and certificate persist between runs. A settings file replaces the container's configuration. Adaptive queues are on by default in every Linux receiver. Unified builds move to 0.8.0 and LAN builds to 0.7.0. Neither is signed or released.
 
-Both Docker variants listen on TCP 8443 inside the container and publish 8443 on the selected LAN address by default. The launcher checks readiness over container loopback. Guest microphone forwarding keeps its private audio address. The native receiver retains its specific IP binding and DHCP checks. Existing Docker installations need an updated TCP mapping and a new bookmark. UDP ports are unchanged.
-
-## 2026-12-22 · Docker bridge networking
-
-Both backends use the Compose project bridge. The host launcher selects a LAN IPv4 before creating the receiver. The server uses that address for its certificate, browser origin, room display and discovery replies. Socket listeners, internal guest microphone forwarding and readiness checks use the container address. Broadcast discovery may not cross this boundary. Manual IP entry and the web guest QR remain available. Tests cover port bindings and synthetic playback. No physical latency measurement was taken.
-
-## 2026-12-22 · Single Docker receiver
-
-Moved the build into both Compose definitions under `linux/docker/` and removed the root wrapper. Both use the same multi-stage Debian slim Dockerfile. One receiver runs under the host audio UID without a root initialization job. Dedicated bind mounts replace the named identity volume. The helper can import the previous identity from an existing container.
-
-The receiver generates a neutral settings file when absent. Temporary environment overrides stay out of the file. The first boot requests 128 frames, 12 ms queue and 25% master, muted. Automated tests cover defaults, custom settings, invalid files, container recreation and migration. These changes do not establish physical latency.
+The shared playback test now drives the packaged app. A 1 kHz encrypted test mic and a 400 Hz player reached one virtual stereo sink. Muting Master removed the mic and left the player unchanged. No physical output or latency was measured.
 
 ## 2026-12-21 · Independent review and scope cleanup
 
@@ -28,7 +18,7 @@ Android 0.2 now exposes audio modes directly, gates unmute on a receiver reply a
 
 Local checks built the APK and instrumentation package, ran lint, exercised the C++ queue, probe, jitter and receiver tests, and verified browser lifecycle in Chrome with a fake mic. A new test covers a partial queue crossing a singer change. CI checks asynchronous ALSA startup across multiple reports while requiring muted output, zero xruns and positive callbacks. No new acoustic or physical-device measurements were taken.
 
-## 2026-12-21 · Shared Docker playback
+## 2026-12-21 · Shared Docker playback (retired)
 
 Direct ALSA occupied the analog device and prevented concurrent browser audio. Docker now defaults to a native PipeWire playback stream through the host user's socket. The receiver runs as the socket owner. A separate one-shot job migrates the identity volume without access to the socket. Direct ALSA remains opt-in. The mixer checks direct active links on request, including split outputs and Dummy Output. The host retains routing control.
 
@@ -40,7 +30,7 @@ Added bounded 2–4 period changes through the authenticated mixer. To keep ALSA
 
 On Docker the queue starts at its base target and reacts to starvation per singer. Added a fixed mode for A/B testing and per-session counter offsets to avoid confusing old queue events with a new stream. In tools/jitter_test.cpp a synthetic train with four delayed 2 ms packets every 50 ms and 128-frame output produced 160 empty events at a fixed 5 ms target and four with adaptation, ending at 11 ms. This trades delay for fewer interruptions. The test also verifies the reserve cap, stable decay and channel reuse. Physical NUC results remain to be measured.
 
-## 2026-12-20 · Dedicated Docker ALSA receiver
+## 2026-12-20 · Dedicated Docker ALSA receiver (retired)
 
 The headless mixer could stream to PipeWire Dummy Output while a host speaker test worked. Kept PipeWire for desktop builds and added a separate direct ALSA build of the same receiver. The Compose container uses host networking for the private LAN, maps only control and playback devices, and runs without root or a host session. It starts muted and owns the PCM while running. A requested 128-frame period with three periods per buffer provides an initial configuration for measurement. No physical latency claim follows from those settings.
 

@@ -153,6 +153,8 @@ def unpack(archive, signature, folder, expected):
         "lan.py",
         "daemon_state.py",
         "web.py",
+        "mic_bridge.py",
+        "routes.py",
         "roommic-linux",
         "ui/index.html",
     ):

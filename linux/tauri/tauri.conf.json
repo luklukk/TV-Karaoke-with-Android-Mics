@@ -1,6 +1,6 @@
 {
   "productName": "RoomMic",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "identifier": "app.roommic.receiver",
   "build": { "frontendDist": "../ui" },
   "app": {

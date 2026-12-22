@@ -46,7 +46,7 @@ try:
     time.sleep(6)
     assert app.poll() is None
     run("xdotool", "search", "--onlyvisible", "--name", "RoomMic", "windowfocus")
-    run("xdotool", "mousemove", "1020", "654")
+    run("xdotool", "mousemove", "1020", "668")
     time.sleep(0.35)
     run("xdotool", "click", "1")
 
