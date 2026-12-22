@@ -201,7 +201,7 @@ The root build extends the standalone linux/docker/compose.yaml. The amd64 workf
 
 ## Mic themes
 
-`linux/ui/themes/mic-themes.json` holds the artwork for every mic theme. The browser page draws it with `linux/ui/mic-art.js` and the Android app draws the same file with `MicArt.kt`, so a change to the artwork needs no code. Change both readers together if the format changes. To add a theme, copy an entry in `themes` and draw in a 360 by 600 box with the mic head at 180, 200.
+`linux/ui/themes/mic-themes.json` holds the artwork for every mic theme. The browser page draws it with `linux/ui/mic-art.js`, so a change to the artwork needs no code. To add a theme, copy an entry in `themes` and draw in a 360 by 600 box with the mic head at 180, 200.
 
 - `f` and `s` are fill and stroke. `m` mirrors a part, `on` limits it to `live` or `muted`, `g` groups parts and `use` reuses one from `defs`.
 - `a` moves a part around pivot `p`: property, swing, speed, phase, push per voice level, extra swing per voice level.

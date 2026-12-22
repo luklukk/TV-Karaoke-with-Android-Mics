@@ -1,6 +1,5 @@
 "use strict";
-// Draws the shared microphone artwork in themes/mic-themes.json. The Android app
-// draws the same file in KaraokeMicView.kt, so keep the two readers in step.
+// Draws the microphone artwork in themes/mic-themes.json.
 const MicArt = (() => {
   const TAU = Math.PI * 2;
   const NIGHT = [9, 13, 24];

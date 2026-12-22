@@ -32,7 +32,6 @@ class MainActivity : Activity() {
     private var mode = 1
     private var host = ""
     private var secret = ""
-    private val art by lazy { MicArt.load(this) }
     private var themeIndex = 0
     private var activeIpInput: EditText? = null
     private var activeKeyInput: EditText? = null
@@ -81,7 +80,7 @@ class MainActivity : Activity() {
         }
         val prefs = getPreferences(0)
         host = prefs.getString("last_host", "") ?: ""
-        themeIndex = art.themes.indexOfFirst { it.id == prefs.getString("mic_theme_id", null) }.coerceAtLeast(0)
+        themeIndex = prefs.getInt("mic_theme", 0).coerceIn(0, MIC_THEMES.lastIndex)
 
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
@@ -112,7 +111,7 @@ class MainActivity : Activity() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-    private fun theme() = art.themes[themeIndex]
+    private fun theme() = MIC_THEMES[themeIndex]
 
     private fun roundedBox(fill: Int, strokeColor: Int = Color.TRANSPARENT, strokeDp: Int = 1, radiusDp: Int = 16) =
         GradientDrawable().apply {
@@ -132,8 +131,8 @@ class MainActivity : Activity() {
         GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(bgTop, bgMid, bgBot))
 
     private fun setThemeIndex(index: Int) {
-        themeIndex = index.coerceIn(0, art.themes.lastIndex)
-        getPreferences(0).edit().putString("mic_theme_id", theme().id).apply()
+        themeIndex = index.coerceIn(0, MIC_THEMES.lastIndex)
+        getPreferences(0).edit().putInt("mic_theme", themeIndex).apply()
     }
 
     private fun buildHeader(subtitle: String): LinearLayout {
@@ -164,31 +163,42 @@ class MainActivity : Activity() {
         return box
     }
 
-    private fun buildThemePicker(onPicked: (Int) -> Unit): LinearLayout {
+    private fun buildThemeDots(onPicked: (Int) -> Unit): LinearLayout {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        art.themes.forEachIndexed { idx, t ->
-            row.addView(TextView(this).apply {
-                text = t.emoji
-                textSize = 22f
-                gravity = Gravity.CENTER
-                contentDescription = "${t.name} mic"
+        val dots = mutableListOf<View>()
+        fun refreshDots() {
+            dots.forEachIndexed { i, v ->
+                val t = MIC_THEMES[i]
+                v.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(t.primary)
+                    if (i == themeIndex) setStroke(dp(3), Color.WHITE)
+                    else setStroke(dp(1), Color.argb(90, 255, 255, 255))
+                }
+                v.alpha = if (i == themeIndex) 1f else 0.55f
+            }
+        }
+        MIC_THEMES.forEachIndexed { idx, t ->
+            val dot = View(this).apply {
+                contentDescription = "${t.name} mic color"
                 isClickable = true
                 isFocusable = true
-                isSelected = idx == themeIndex
-                background = if (idx == themeIndex) roundedBox(Color.rgb(38, 48, 74), t.primary, 2, 14)
-                else roundedBox(cardBg, cardBorder, 1, 14)
                 setOnClickListener {
                     setThemeIndex(idx)
+                    refreshDots()
                     onPicked(idx)
                 }
-            }, LinearLayout.LayoutParams(0, dp(46), 1f).apply {
-                marginStart = dp(3)
-                marginEnd = dp(3)
+            }
+            dots += dot
+            row.addView(dot, LinearLayout.LayoutParams(dp(26), dp(26)).apply {
+                marginStart = dp(7)
+                marginEnd = dp(7)
             })
         }
+        refreshDots()
         return row
     }
 
@@ -324,9 +334,8 @@ class MainActivity : Activity() {
             addView(panel)
         }
         val baseX = dp(if (tv) 48 else 20)
-        val onStage = shown?.config?.mode == 1
-        val baseTop = dp(if (onStage) 6 else 18)
-        val baseBot = dp(if (onStage) 8 else 28)
+        val baseTop = dp(18)
+        val baseBot = dp(28)
         scroll.setOnApplyWindowInsetsListener { _, insets ->
             if (Build.VERSION.SDK_INT >= 30) {
                 val bars = insets.getInsets(
@@ -355,16 +364,16 @@ class MainActivity : Activity() {
         // Fun karaoke mic hero preview for singers (compact so join card stays above the fold)
         var previewMic: KaraokeMicView? = null
         if (!tv && mode == 1) {
-            previewMic = KaraokeMicView(this, art).apply {
+            previewMic = KaraokeMicView(this).apply {
                 this.themeIndex = this@MainActivity.themeIndex
                 setStagePreview(true)
                 contentDescription = "RoomMic karaoke microphone preview"
             }
-            panel.addView(previewMic, LinearLayout.LayoutParams(-1, dp(250)).apply {
+            panel.addView(previewMic, LinearLayout.LayoutParams(dp(140), dp(156)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(8)
+                bottomMargin = dp(6)
             })
-            panel.addView(buildThemePicker { idx ->
+            panel.addView(buildThemeDots { idx ->
                 previewMic?.themeIndex = idx
                 draw()
             }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
@@ -590,6 +599,8 @@ class MainActivity : Activity() {
     }
 
     private fun drawSingerStage(s: Session) {
+        panel.addView(buildHeader("KARAOKE STAGE MIC"), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+
         // Compact live connection + state pills
         val pillRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -609,13 +620,12 @@ class MainActivity : Activity() {
             background = roundedBox(Color.rgb(26, 33, 48), cardBorder, 1, 20)
             text = "Connecting…"
         }
-        pillRow.addView(statusView, LinearLayout.LayoutParams(-2, -2))
-        pillRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        pillRow.addView(statusView, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) })
         pillRow.addView(linkBadge, LinearLayout.LayoutParams(-2, -2))
+        panel.addView(pillRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
 
-        // The mic takes three quarters of the screen. Status, clip note and themes sit over it.
-        val stage = StageLayout(this)
-        val micView = KaraokeMicView(this, art).apply {
+        // Centerpiece interactive handheld karaoke microphone
+        val micView = KaraokeMicView(this).apply {
             this.themeIndex = this@MainActivity.themeIndex
         }
         fun toggleMute() {
@@ -631,8 +641,16 @@ class MainActivity : Activity() {
             }.start()
         }
         micView.setOnClickListener { toggleMute() }
-        stage.addView(micView, FrameLayout.LayoutParams(-1, -1))
-        stage.addView(pillRow, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+        panel.addView(micView, LinearLayout.LayoutParams(dp(250), dp(285)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            bottomMargin = dp(4)
+        })
+
+        // Singer neon glow theme picker
+        panel.addView(buildThemeDots { idx ->
+            micView.themeIndex = idx
+            draw()
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
 
         // Subtle clip hint (hidden unless clipping)
         val clipNotice = TextView(this).apply {
@@ -641,19 +659,9 @@ class MainActivity : Activity() {
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(coral)
-            background = roundedBox(Color.rgb(46, 22, 28), radiusDp = 20)
-            setPadding(dp(16), dp(7), dp(16), dp(7))
             visibility = View.INVISIBLE
         }
-        stage.addView(clipNotice, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
-
-        val themePicker = buildThemePicker { draw() }.apply {
-            background = roundedBox(Color.rgb(13, 18, 32), cardBorder, 1, 20)
-            setPadding(dp(6), dp(8), dp(6), dp(8))
-            visibility = View.GONE
-        }
-        stage.addView(themePicker, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-        panel.addView(stage, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        panel.addView(clipNotice, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
 
         // Big unmistakable Sing / Mute toggle button
         val mainToggle = styledButton(
@@ -661,11 +669,11 @@ class MainActivity : Activity() {
             "TAP TO SING",
             gradientPill(theme().primary, theme().secondary, 30),
             Color.rgb(9, 15, 24),
-            54
+            64
         ) { toggleMute() }
         mainToggle.textSize = 20f
 
-        // Compact action row: Theme, Settings toggle (keeps Mic boost safe from accidental bumps) + Leave Stage
+        // Compact action row: Mic settings toggle (keeps Mic boost safe from accidental bumps) + Leave Stage
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -673,7 +681,7 @@ class MainActivity : Activity() {
         lateinit var settingsBtn: Button
         lateinit var settingsCard: LinearLayout
         settingsBtn = Button(this).apply {
-            text = "Settings"
+            text = "Mic settings"
             isAllCaps = false
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
@@ -687,20 +695,8 @@ class MainActivity : Activity() {
                 background = roundedBox(cardBg, if (show) theme().primary else cardBorder, 1, 16)
             }
         }
-        val themeBtn = Button(this).apply {
-            text = "Theme"
-            isAllCaps = false
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(textMuted)
-            background = roundedBox(cardBg, cardBorder, 1, 16)
-            stateListAnimator = null
-            setOnClickListener {
-                themePicker.visibility = if (themePicker.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-            }
-        }
         val leaveBtn = Button(this).apply {
-            text = "Leave"
+            text = "Leave Stage"
             isAllCaps = false
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
@@ -709,13 +705,11 @@ class MainActivity : Activity() {
             stateListAnimator = null
             setOnClickListener { s.finishSession("Stopped") }
         }
-        actionRow.addView(themeBtn, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(8) })
         actionRow.addView(settingsBtn, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(8) })
         actionRow.addView(leaveBtn, LinearLayout.LayoutParams(0, dp(46), 1f))
-        panel.addView(actionRow, LinearLayout.LayoutParams(-1, -2))
+        panel.addView(actionRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
         settingsCard = makeCard(panel)
-        (settingsCard.layoutParams as LinearLayout.LayoutParams).topMargin = dp(12)
         settingsCard.visibility = View.GONE
         devSlider(settingsCard, "Mic boost", s.gain, 200, 50, "%") {
             s.gain = it
@@ -818,14 +812,6 @@ class MainActivity : Activity() {
             clipNotice.visibility = if (now < clipHoldUntil) View.VISIBLE else View.INVISIBLE
 
             devDiagText?.text = "$rawNet\n$stats"
-        }
-    }
-
-    /** Three quarters of the visible window, whatever the insets and split screen leave. */
-    private class StageLayout(context: Context) : FrameLayout(context) {
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val window = rootView.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
-            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(window * 3 / 4, MeasureSpec.EXACTLY))
         }
     }
 

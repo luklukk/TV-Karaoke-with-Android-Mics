@@ -16,8 +16,6 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         externalNativeBuild.cmake.arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
     }
-    // Mic artwork shared with the browser page
-    sourceSets["main"].assets.srcDir("../linux/ui/themes")
     externalNativeBuild.cmake {
         path = file("src/main/cpp/CMakeLists.txt")
         version = "3.22.1"

@@ -30,7 +30,7 @@ If you wipe the PC now and then, see [reinstall after a wipe](docs/linux.md#rein
 2. Choose **Check outputs** and confirm the browser and RoomMic share your intended device. RoomMic warns at the top of the window if it finds no usable speakers.
 3. **Browser** — scan **Mic QR**, accept the certificate after checking it with the host, grant microphone access and keep the tab open. **Android** — install the [phone app](docs/android.md), tap **Find** or enter the displayed receiver IP, enter the room code and tap **Grab the Mic**. KaraFun's own remote QR is for song selection.
 4. Start with the amp low. Unmute one phone, check its meter, then unmute Master. Raise gain gradually. **Mute all** or **Esc** silences the vocal mix. Keep the hardware volume control within reach. A limiter cannot prevent acoustic feedback.
-5. **End room** disconnects the singers and leaves the music playing. Closing the window also ends the room. Close Android capture with **Leave**.
+5. **End room** disconnects the singers and leaves the music playing. Closing the window also ends the room. Close Android capture with **Leave Stage**.
 
 **Control link** shows a private link for running the mixer from a laptop or phone. Anyone with that link controls the mixer, and singers can see the screen, so open it only when you need it.
 
