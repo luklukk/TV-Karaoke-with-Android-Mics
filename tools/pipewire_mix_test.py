@@ -18,6 +18,8 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 cert, link = sys.stdin.read().splitlines()
 url = urlsplit(link)
+assert url.hostname == os.environ["ROOMMIC_IP"]
+assert url.port == 41749
 headers = {"Origin": "https://" + url.netloc, "X-RoomMic": url.fragment}
 
 
@@ -71,7 +73,14 @@ headers["X-RoomMic-Start"] = "1"
 stream = post("/stream")
 headers.pop("X-RoomMic-Start")
 headers["X-Session"] = json.loads(stream.readline())["session"]
-code = json.loads(stream.readline())["code"].replace("-", "")
+room = json.loads(stream.readline())
+assert room["ip"] == url.hostname
+code = room["code"].replace("-", "")
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as discovery:
+    discovery.settimeout(3)
+    discovery.connect((url.hostname, 41747))
+    discovery.send(b"ROOMMIC?")
+    assert discovery.recv(128) == f"ROOMMIC!41748 {url.hostname}".encode()
 cipher = AESGCM(hashlib.pbkdf2_hmac("sha256", code.encode(), b"roommic-v1", 10000, 16))
 initial = json.loads(stream.readline())
 assert initial["target"] == 10 and initial["master"] == 21, initial
@@ -109,7 +118,11 @@ with tempfile.TemporaryDirectory() as tmp, socket.socket(
             due = time.monotonic()
             for i in range(350):
                 header = source + struct.pack(">IQ", seq, seq * 240)
-                udp.send(header + cipher.encrypt(header[:12], pcm, header))
+                packet = header + cipher.encrypt(header[:12], pcm, header)
+                udp.send(packet)
+                if seq == 0:
+                    udp.settimeout(2)
+                    assert udp.recv(32) == packet[-16:]
                 seq += 1
                 due += 0.005
                 time.sleep(max(0, due - time.monotonic()))

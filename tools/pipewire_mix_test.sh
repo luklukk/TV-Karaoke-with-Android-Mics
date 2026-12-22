@@ -71,6 +71,18 @@ cp /etc/roommic/data/link "$XDG_RUNTIME_DIR/link"
 linux/docker/roommic up --no-build >/dev/null
 cmp "$XDG_RUNTIME_DIR/link" /etc/roommic/data/link
 cmp "$XDG_RUNTIME_DIR/custom.json" /etc/roommic/config/roommic.json
+docker inspect "$(compose ps -q receiver)" | python3 -c '
+import json, os, sys
+container = json.load(sys.stdin)[0]
+network = container["NetworkSettings"]
+assert container["HostConfig"]["NetworkMode"] == "roommic_default"
+assert network["Networks"]["roommic_default"]["IPAddress"] != os.environ["ROOMMIC_IP"]
+ports = network["Ports"]
+assert set(ports) == {"41749/tcp", "41748/udp", "41747/udp"}, ports
+for name, bindings in ports.items():
+    assert bindings == [{"HostIp": os.environ["ROOMMIC_IP"], "HostPort": name.split("/")[0]}], bindings
+print("Private Compose bridge and three LAN-only port mappings verified")
+'
 echo "Single unprivileged receiver, generated defaults, custom settings, identity migration and recreation passed"
 test -z "$(compose exec -T receiver ls /dev | grep '^snd$' || true)"
 linux/docker/roommic audio

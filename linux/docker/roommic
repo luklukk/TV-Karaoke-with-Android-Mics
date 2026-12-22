@@ -19,7 +19,35 @@ case "$backend" in
     alsa) config=compose.alsa.yaml ;;
     *) echo "Use ROOMMIC_AUDIO=pipewire or alsa" >&2; exit 2 ;;
 esac
-compose() { docker compose -f "$config" "$@"; }
+# Non-start commands need no network configuration, even after a DHCP change.
+compose() { ROOMMIC_IP="${ROOMMIC_IP:-127.0.0.1}" docker compose -f "$config" "$@"; }
+
+select_lan_ip() {
+    if [ -z "${ROOMMIC_IP:-}" ] && [ -f "$ROOMMIC_CONFIG_DIR/roommic.json" ]; then
+        if ! command -v python3 >/dev/null; then
+            echo "Set ROOMMIC_IP to your LAN IPv4 or install Python 3 to read roommic.json." >&2
+            exit 1
+        fi
+        ROOMMIC_IP=$(python3 -c 'import json, sys
+with open(sys.argv[1]) as f:
+    print(json.load(f).get("bind", ""))' "$ROOMMIC_CONFIG_DIR/roommic.json")
+    fi
+    if [ -z "${ROOMMIC_IP:-}" ]; then
+        interface=$(ip -4 route show default | awk '/ dev / {for (i=1;i<NF;i++) if ($i=="dev") {print $(i+1); exit}}')
+        if [ -n "$interface" ]; then
+            ROOMMIC_IP=$(ip -o -4 addr show dev "$interface" scope global |
+                awk '{split($4,a,"/"); print a[1]; exit}')
+        fi
+    fi
+    if ! printf '%s\n' "${ROOMMIC_IP:-}" | awk -F. '
+        NR!=1 || NF!=4 {exit 1}
+        {for (i=1;i<=4;i++) if ($i !~ /^[0-9]+$/ || $i>255 || $i ~ /^0[0-9]/) exit 1}
+        !($1==10 || ($1==172 && $2>=16 && $2<=31) || ($1==192 && $2==168)) {exit 1}'; then
+        echo "Set ROOMMIC_IP to the private IPv4 address of the Linux host." >&2
+        exit 1
+    fi
+    export ROOMMIC_IP
+}
 build() { compose build receiver; }
 link() {
     compose exec -T receiver cat /etc/roommic/data/link
@@ -53,6 +81,7 @@ case "${1:-}" in
             echo "Use separate directories and a writable data directory owned by your audio user." >&2
             exit 1
         fi
+        select_lan_ip
         if [ "$backend" = pipewire ]; then
             if [ ! -S "$ROOMMIC_SOCKET" ]; then
                 echo "No PipeWire socket at $ROOMMIC_SOCKET. Run as the Chromium user and start PipeWire first." >&2
@@ -105,10 +134,11 @@ case "${1:-}" in
             if compose exec -T receiver python3 -c 'import hashlib, http.client, pathlib, ssl, urllib.parse
 cert, link = pathlib.Path("/etc/roommic/data/link").read_text().splitlines()
 url = urllib.parse.urlsplit(link)
-client = http.client.HTTPSConnection(url.hostname, url.port, timeout=2, context=ssl._create_unverified_context())
+from lan import address
+client = http.client.HTTPSConnection(address(), url.port, timeout=2, context=ssl._create_unverified_context())
 client.connect()
 if hashlib.sha256(client.sock.getpeercert(True)).hexdigest().upper() != cert.split()[-1]: raise SystemExit(1)
-client.request("POST","/service/status","",{"Origin":"https://"+url.netloc,"X-RoomMic":url.fragment})
+client.request("POST","/service/status","",{"Host":url.netloc,"Origin":"https://"+url.netloc,"X-RoomMic":url.fragment})
 if client.getresponse().status != 200: raise SystemExit(1)' 2>/dev/null; then
                 link
                 exit 0

@@ -26,7 +26,7 @@ jobs:
           persist-credentials: false
       - name: Build and test ALSA playback
         run: |
-          export AUDIO_GID=29
+          export AUDIO_GID=29 ROOMMIC_IP=192.168.88.1
           for file in linux/docker/compose*.yaml; do
             test "$(docker compose -f "$file" config --services)" = receiver
             test -z "$(docker compose -f "$file" config --volumes)"
@@ -78,6 +78,7 @@ jobs:
             sed '/^    build:$/,$d' "$file" > "build/portable/${file##*/}"
           done
           cd build/portable
+          export ROOMMIC_IP=192.168.88.1
           docker save roommic:local | gzip -1 > roommic-amd64.tar.gz
           docker compose config --quiet
           AUDIO_GID=29 docker compose -f compose.alsa.yaml config --quiet

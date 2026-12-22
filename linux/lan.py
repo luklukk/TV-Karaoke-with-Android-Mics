@@ -281,9 +281,11 @@ class RemotePanel(Panel):
             room.clients.add(session)
         try:
             self.headers_for("application/x-ndjson")
-            self.wfile.write(
-                json.dumps({"session": session}).encode() + b"\n" + room.info
-            )
+            info = room.info
+            if server.advertised_host != server.server_address[0]:
+                # The engine reports its private Docker address. Phones need the LAN IP.
+                info = json.dumps({**json.loads(info), "ip": server.advertised_host}).encode() + b"\n"
+            self.wfile.write(json.dumps({"session": session}).encode() + b"\n" + info)
             last = None
             while True:
                 if server.stopping:
@@ -366,7 +368,7 @@ class DiscoveryResponder:
 class LanMixer(ThreadingHTTPServer):
     request_queue_size = 32
 
-    def __init__(self, host, port, command, context, discovery_port=DISCOVERY_PORT, on_demand=False):
+    def __init__(self, host, port, command, context, discovery_port=DISCOVERY_PORT, on_demand=False, advertised_host=None):
         self.context = context
         self.command = command
         self.key = secrets.token_urlsafe(24)
@@ -388,6 +390,7 @@ class LanMixer(ThreadingHTTPServer):
         self.slots = threading.BoundedSemaphore(32)
         self.mic_slots = threading.BoundedSemaphore(4)
         super().__init__((host, port), RemotePanel)
+        self.advertised_host = advertised_host or host
         self.on_demand = on_demand
         self.idle_grace = 10
         self.discovery_port = 0 if port == 0 and discovery_port is not None else discovery_port
@@ -396,13 +399,13 @@ class LanMixer(ThreadingHTTPServer):
             self.start_discovery()
 
         self.authority = (
-            host if self.server_port == 443 else f"{host}:{self.server_port}"
+            self.advertised_host if self.server_port == 443 else f"{self.advertised_host}:{self.server_port}"
         )
         self.origin = "https://" + self.authority
 
     def start_discovery(self):
         if self.discovery is None and self.discovery_port is not None:
-            self.discovery = DiscoveryResponder(self.server_address[0], self.discovery_port)
+            self.discovery = DiscoveryResponder(self.advertised_host, self.discovery_port)
 
     def stop_discovery(self):
         if self.discovery:
@@ -582,7 +585,12 @@ def main():
     if bool(args.cert) != bool(args.key_file):
         parser.error("Use --cert and --key-file together.")
     try:
-        host = args.bind or address()
+        # A published host address belongs to the host namespace only.
+        # Keep browser mic forwarding and the native engine on the same interface.
+        host = address() if DOCKER else (args.bind or address())
+        advertised_host = args.bind or host
+        if not private(advertised_host):
+            parser.error("Use a private LAN IPv4 for ROOMMIC_IP")
         if not private(host):
             parser.error("Select a private LAN IPv4 address with --bind.")
         if not 0 <= args.port <= 65535:
@@ -592,8 +600,8 @@ def main():
 
             daemon_state.initialize()
             if not args.cert:
-                args.cert, args.key_file = daemon_state.certificate(host)
-        context, fingerprint = tls_context(host, args.cert, args.key_file)
+                args.cert, args.key_file = daemon_state.certificate(advertised_host)
+        context, fingerprint = tls_context(advertised_host, args.cert, args.key_file)
         command = [
             str(ENGINE),
             "--panel",
@@ -610,7 +618,8 @@ def main():
             command.append("--no-mdns")
         if args.sink:
             command.extend(["--sink", args.sink])
-        with LanMixer(host, args.port, command, context, on_demand=DOCKER) as server:
+        with LanMixer(host, args.port, command, context, on_demand=DOCKER,
+                      advertised_host=advertised_host) as server:
             try:
                 if not server.on_demand:
                     room = server.start_room()
