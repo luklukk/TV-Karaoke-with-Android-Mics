@@ -1,14 +1,11 @@
 #!/bin/sh
-# Run from any directory in a Linux checkout. No sudo, host writes or Docker socket in the container.
+# Run as the host audio user. No privileged setup container is required.
 set -eu
 cd "$(dirname "$0")"
-# The download puts this script beside compose.yaml. A checkout also has
-# a root build definition. Do not accidentally build from a parent project.
-bundle=1
-if [ -f Dockerfile ] && [ -f ../../linux/receiver.cpp ]; then
-    cd ../..
-    bundle=0
-fi
+bundle=0
+if [ ! -f Dockerfile ]; then bundle=1; fi
+export ROOMMIC_CONFIG_DIR="${ROOMMIC_CONFIG_DIR:-/etc/roommic/config}"
+export ROOMMIC_DATA_DIR="${ROOMMIC_DATA_DIR:-/etc/roommic/data}"
 export ROOMMIC_PCM="${ROOMMIC_PCM:-/dev/snd/pcmC0D0p}"
 export ROOMMIC_CONTROL="${ROOMMIC_CONTROL:-/dev/snd/controlC0}"
 export AUDIO_GID="$(stat -c %g "$ROOMMIC_PCM" 2>/dev/null || echo 65534)"
@@ -22,11 +19,10 @@ case "$backend" in
     alsa) config=compose.alsa.yaml ;;
     *) echo "Use ROOMMIC_AUDIO=pipewire or alsa" >&2; exit 2 ;;
 esac
-if [ "$bundle" = 0 ]; then config="linux/docker/$config"; fi
 compose() { docker compose -f "$config" "$@"; }
-build() { docker compose -f compose.yaml build receiver; }
+build() { compose build receiver; }
 link() {
-    compose exec -T receiver cat /state/.local/state/roommic-lan/link
+    compose exec -T receiver cat /etc/roommic/data/link
 }
 case "${1:-}" in
     build)
@@ -35,6 +31,22 @@ case "${1:-}" in
     up)
         if [ "$ROOMMIC_UID" = 0 ] || [ "$ROOMMIC_GID" = 0 ]; then
             echo "Run as the non-root audio user without sudo." >&2
+            exit 1
+        fi
+        for dir in "$ROOMMIC_CONFIG_DIR" "$ROOMMIC_DATA_DIR"; do
+            case "$dir" in
+                /*) ;;
+                *) echo "Use absolute paths for config and data." >&2; exit 1 ;;
+            esac
+            if [ ! -d "$dir" ]; then
+                echo "Create $dir first. See the Docker README for directory setup." >&2
+                exit 1
+            fi
+        done
+        if [ "$ROOMMIC_CONFIG_DIR" -ef "$ROOMMIC_DATA_DIR" ] ||
+           [ "$(stat -Lc %u "$ROOMMIC_DATA_DIR")" != "$ROOMMIC_UID" ] ||
+           [ ! -w "$ROOMMIC_DATA_DIR" ]; then
+            echo "Use separate directories and a writable data directory owned by your audio user." >&2
             exit 1
         fi
         if [ "$backend" = pipewire ]; then
@@ -60,11 +72,34 @@ case "${1:-}" in
             --no-build) ;;
             *) echo "Usage: $0 up [--no-build]" >&2; exit 2 ;;
         esac
+        # Preserve the previous installation without mounting its named volume
+        # in the new receiver. Copy only persistent identity files, never live locks.
+        old=$(compose ps --all --quiet receiver)
+        if [ -n "$(find "$ROOMMIC_DATA_DIR" -maxdepth 1 -name '.migration.*' -print -quit)" ]; then
+            echo "Incomplete migration in $ROOMMIC_DATA_DIR. Inspect it before retrying." >&2
+            exit 1
+        fi
+        if [ -n "$old" ] && [ -z "$(ls -A "$ROOMMIC_DATA_DIR")" ] &&
+           [ "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/state"}}{{.Name}}{{end}}{{end}}' "$old")" = roommic_identity ]; then
+            umask 077
+            staging=$(mktemp -d "$ROOMMIC_DATA_DIR/.migration.XXXXXX")
+            for file in token server.key server.pem; do
+                docker cp "$old:/state/.local/state/roommic-lan/$file" "$staging/$file"
+            done
+            mv "$staging"/* "$ROOMMIC_DATA_DIR/"
+            rmdir "$staging"
+            echo "Copied the previous RoomMic identity. The old volume is untouched." >&2
+        fi
+        # Remove only the retired one-shot service, never other project containers.
+        for init in $(docker ps -aq --filter label=com.docker.compose.project=roommic \
+                     --filter label=com.docker.compose.service=identity-init --filter status=exited); do
+            docker rm "$init" >/dev/null
+        done
         # A bind mount of a socket keeps the old inode if the user server restarts.
         compose up -d --no-build --force-recreate receiver
         for i in $(seq 1 30); do
             if compose exec -T receiver python3 -c 'import hashlib, http.client, pathlib, ssl, urllib.parse
-cert, link = pathlib.Path("/state/.local/state/roommic-lan/link").read_text().splitlines()
+cert, link = pathlib.Path("/etc/roommic/data/link").read_text().splitlines()
 url = urllib.parse.urlsplit(link)
 client = http.client.HTTPSConnection(url.hostname, url.port, timeout=2, context=ssl._create_unverified_context())
 client.connect()

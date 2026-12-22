@@ -511,6 +511,38 @@ def console(server):
             return
 
 
+def docker_defaults(path=Path("/etc/roommic/config/roommic.json")):
+    """The mounted file provides defaults. Environment and explicit CLI flags win."""
+    options = {
+        "bind": ("ROOMMIC_IP", ""),
+        "sink": ("ROOMMIC_SINK", "hw:0,0" if AUDIO_BACKEND == "alsa" else ""),
+        "quantum": ("ROOMMIC_PERIOD", 128),
+        "target": ("ROOMMIC_TARGET", 12),
+        "master": ("ROOMMIC_MASTER", 25),
+    }
+    try:
+        settings = json.loads(path.read_text())
+    except FileNotFoundError:
+        settings = {}
+    if not isinstance(settings, dict) or settings.keys() - options.keys():
+        raise ValueError("Expected an object with only " + ", ".join(options))
+    result = {}
+    for name, (variable, default) in options.items():
+        value = os.getenv(variable) or settings.get(name, default)
+        if type(default) is int:
+            if not str(value).isdecimal():
+                raise ValueError(f"{name} must be an integer")
+            value = int(value)
+        elif not isinstance(value, str):
+            raise ValueError(f"{name} must be a string")
+        result[name] = value
+    if result["quantum"] not in (64, 96, 128, 256, 512):
+        raise ValueError("Choose a quantum of 64, 96, 128, 256 or 512 frames")
+    if not 2 <= result["target"] <= 80 or not 1 <= result["master"] <= 100:
+        raise ValueError("Use a target of 2–80 ms and master of 1–100 percent")
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -527,6 +559,11 @@ def main():
     parser.add_argument("--sink")
     parser.add_argument("--no-mdns", action="store_true")
     parser.add_argument("--service", action="store_true", help=argparse.SUPPRESS)
+    if DOCKER:
+        try:
+            parser.set_defaults(**docker_defaults())
+        except (OSError, ValueError) as error:
+            parser.error(f"Invalid Docker settings in roommic.json or environment: {error}")
     args = parser.parse_args()
     if not ENGINE.is_file():
         parser.error("Build the receiver with linux/build.sh first.")

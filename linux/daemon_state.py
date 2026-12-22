@@ -11,7 +11,10 @@ import socket
 import subprocess
 import time
 
-STATE = Path.home() / ".local/state/roommic-lan"
+STATE = (
+    Path("/etc/roommic/data") if os.environ.get("ROOMMIC_DOCKER") == "1"
+    else Path.home() / ".local/state/roommic-lan"
+)
 
 
 def save(path, contents):

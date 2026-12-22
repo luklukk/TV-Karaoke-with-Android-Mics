@@ -11,7 +11,7 @@ import sys
 from urllib.parse import urlsplit
 
 assert os.geteuid() != 0
-link = Path("/state/.local/state/roommic-lan/link").read_text()
+link = Path("/etc/roommic/data/link").read_text()
 fingerprint, address = link.splitlines()
 url = urlsplit(address)
 headers = {"Origin": "https://" + url.netloc, "X-RoomMic": url.fragment}
@@ -65,7 +65,7 @@ assert initial["backend"] == "ALSA" and initial["live"] == 0
 assert initial["burst"] == 128 and initial["buffer"] == 384
 assert initial["adaptive"] and initial["revision"] == 0
 assert initial["requested"] == 128 and initial["periods"] == 3
-marker = Path("/state/test-marker")
+marker = Path("/etc/roommic/data/test-marker")
 if "restart" in sys.argv:
     marker.write_text(json.dumps([link, service["instance"], info["code"]]))
     request("/control", "t 9", 204)

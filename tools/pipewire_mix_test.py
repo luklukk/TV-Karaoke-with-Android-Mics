@@ -74,6 +74,7 @@ headers["X-Session"] = json.loads(stream.readline())["session"]
 code = json.loads(stream.readline())["code"].replace("-", "")
 cipher = AESGCM(hashlib.pbkdf2_hmac("sha256", code.encode(), b"roommic-v1", 10000, 16))
 initial = json.loads(stream.readline())
+assert initial["target"] == 10 and initial["master"] == 21, initial
 assert initial["backend"] == "PipeWire" and initial["adaptive"] and not initial["live"]
 post("/control", "j 0", 204)
 assert any(not json.loads(stream.readline())["adaptive"] for _ in range(25))
