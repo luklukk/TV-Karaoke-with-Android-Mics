@@ -48,7 +48,6 @@ class Desktop(socketserver.StreamRequestHandler):
                             "shared": not server.on_demand,
                             "onDemand": server.on_demand,
                             "mic": server.origin + "/mic",
-                            "link": server.origin + "/#" + server.key,
                             "fingerprint": server.fingerprint,
                         }
                     ).encode()

@@ -22,6 +22,7 @@ int main(int argc, char** argv) {
     panel_command(core,"c 1 75");
     panel_command(core,"t 81");
     assert(core.target_ms()==12);
+    panel_command(core,"p 192.168.1.2 41000 192.168.1.77");
     for(int i=1;i<argc;i++)if(!std::strcmp(argv[i],"--bind")) {
         std::cerr<<"bind: Address already in use\n";
         return 1;
@@ -36,7 +37,7 @@ int main(int argc, char** argv) {
             c.received=300;
             c.jitter_ms=1.22+i*.31;
             int16_t pcm[240];
-            std::fill_n(pcm,240,int16_t(9200-i*3800));
+            for(int k=0;k<240;++k) pcm[k]=int16_t((k/24)%2 ? 9200-i*3800 : i*3800-9200);
             if (!iteration) c.queue.push(pcm,240,1);
             c.queue.push(pcm,128,1);
         }

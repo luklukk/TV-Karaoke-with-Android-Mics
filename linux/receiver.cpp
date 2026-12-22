@@ -304,6 +304,7 @@ void print_help() {
     puts("  v <0-100>    Set master volume %");
     puts("  c <1-4> <0-150>  Set singer channel gain %");
     puts("  c <1-4> m|u  Mute or unmute singer channel");
+    puts("  e <1-4> <0-4> <0-100>  Set effect (0 off, 1 room, 2 hall, 3 echo, 4 double) and amount %");
     puts("  t <2-80>     Set receive queue target (ms)");
     puts("  s            Print status snapshot");
     puts("  k            Reprint LAN IP and room key");
@@ -686,6 +687,16 @@ int main(int argc, char** argv) {
                         }
                     } else {
                         puts("Usage: c <1-4> <0-150|m|u>");
+                    }
+                } else if (cmd == 'e' || cmd == 'E') {
+                    int ch_num = 0, effect = -1, amount = -1;
+                    if (sscanf(line, " %*c %d %d %d", &ch_num, &effect, &amount) == 3 &&
+                        ch_num >= 1 && ch_num <= int(roommic::kMaxChannels) &&
+                        effect >= 0 && effect < kEffects && amount >= 0 && amount <= 100) {
+                        core.set_channel_effect(size_t(ch_num - 1), effect, amount);
+                        printf("Channel #%d effect %d at %d%%\n", ch_num, effect, amount);
+                    } else {
+                        puts("Usage: e <1-4> <0-4> <0-100>");
                     }
                 } else if (cmd == 's' || cmd == 'S') {
                     print_status(double(monotonic_ns() - start_ns) / 1e9, core, audio, monotonic_ns());

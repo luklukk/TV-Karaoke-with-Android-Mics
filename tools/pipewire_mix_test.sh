@@ -29,7 +29,7 @@ echo '{"target": 10, "master": 21}' > "$HOME/.config/roommic-lan/settings.json"
 binary=$(echo build/roommic-*-linux-amd64)
 "$binary" gui >"$work/app.log" 2>&1 & app=$!
 link="$HOME/.local/state/roommic-lan/link"
-for i in {1..100}; do [ -s "$link" ] && break; sleep .15; done
+for i in {1..100}; do grep -qs "#" "$link" && break; sleep .15; done
 "$binary" outputs
 /usr/bin/python3 tools/pipewire_mix_test.py < "$link"
 # The app keeps its server between rooms and stops it with the window.

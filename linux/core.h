@@ -1,5 +1,6 @@
 #pragma once
 #include "../app/src/main/cpp/queue.h"
+#include "../app/src/main/cpp/vocal.h"
 #include <openssl/evp.h>
 #include <openssl/rand.h>
 #include <algorithm>
@@ -18,7 +19,9 @@ inline constexpr size_t kTagBytes = 16;
 inline constexpr size_t kMaxChannels = 4;
 inline constexpr size_t kMaxPacketFrames = 480;
 inline constexpr size_t kMaxRetired = 1024;
+inline constexpr float kCeiling = 0.89f; // -1 dBFS
 inline constexpr int64_t kIdleReplaceNs = 3'000'000'000LL;
+inline constexpr int64_t kRejoinNs = 250'000'000LL;
 inline constexpr int64_t kActiveDisplayNs = 1'500'000'000LL;
 
 inline bool is_private_ipv4(uint32_t host_ip) {
@@ -150,6 +153,7 @@ struct ChannelSlot {
     uint64_t stream_id = 0;
     uint32_t source_ip = 0;   // host byte order
     uint16_t source_port = 0; // host byte order
+    uint32_t phone_ip = 0;    // the phone itself, also when the browser bridge relays it
     int frames = 0;
     uint32_t expected = 0;
     uint64_t received = 0;
@@ -163,16 +167,39 @@ struct ChannelSlot {
     int16_t held_pcm[kMaxPacketFrames]{};
     int16_t silence[kMaxPacketFrames]{};
 
+    // The queue carries the untouched mic, or silence while muted. The fader comes
+    // after leveling and effects so it sets loudness instead of compression.
     std::atomic<float> gain{0.75f};
     std::atomic<bool> muted{false};
+    Vocal vocal;
+    unsigned voice_epoch = 0;
+    float fader = 0;
 
-    void assign(uint64_t id, uint32_t ip, uint16_t port, int frame_count, uint32_t first_seq) {
+    void add_voice(float* mono, unsigned n, unsigned floor, bool adaptive) {
+        if (!epoch.load()) return;
+        float voice[4096]{};
+        mix(voice, n, floor, adaptive);
+        if (voice_epoch != seen_epoch) {
+            voice_epoch = seen_epoch;
+            vocal.reset();
+            fader = 0;
+        }
+        vocal.process(voice, n);
+        const float goal = muted.load() ? 0.0f : gain.load();
+        for (unsigned i = 0; i < n; ++i) {
+            fader += std::clamp(goal - fader, -0.005f, 0.005f);
+            mono[i] += voice[i] * fader;
+        }
+    }
+
+    void assign(uint64_t id, uint32_t ip, uint16_t port, int frame_count, uint32_t first_seq,
+                uint32_t phone = 0) {
         ++epoch;
         boundary.store(queue.write.load());
         queue.peak.store(0);
         gain.store(0.75f);
         muted.store(false);
-        queue.level.store(0.75f);
+        queue.level.store(1.0f);
         initial_empty = queue.starve.load();
         initial_full = queue.overflow.load();
         initial_skipped = queue.skipped.load();
@@ -181,6 +208,7 @@ struct ChannelSlot {
         stream_id = id;
         source_ip = ip;
         source_port = port;
+        phone_ip = phone ? phone : ip;
         frames = frame_count;
         expected = first_seq;
         received = 0;
@@ -290,6 +318,7 @@ public:
     void reset_output() {
         master_ramp_ = 0;
         output_peak_ = 0;
+        limiter_ = {};
         for (auto& ch : channels_) {
             auto& q = ch.queue;
             q.read.store(q.write.load());
@@ -298,6 +327,8 @@ public:
             q.correction = 0;
             ch.reserve = ch.stable = 0;
             ch.has_held = false;
+            ch.vocal.reset();
+            ch.fader = 0;
         }
     }
 
@@ -329,7 +360,13 @@ public:
     void set_channel_gain(size_t idx, float gain) {
         if (idx >= kMaxChannels) return;
         channels_[idx].gain.store(std::clamp(gain, 0.0f, 1.5f));
-        update_queue_level(idx);
+    }
+
+    // Stays with the mixer strip when another singer takes the slot.
+    void set_channel_effect(size_t idx, int effect, int amount) {
+        if (idx >= kMaxChannels) return;
+        channels_[idx].vocal.effect.store(std::clamp(effect, 0, kEffects - 1));
+        channels_[idx].vocal.amount.store(std::clamp(amount, 0, 100));
     }
 
     void set_channel_muted(size_t idx, bool muted) {
@@ -340,6 +377,19 @@ public:
 
     ChannelSlot& channel(size_t idx) { return channels_[idx]; }
     const ChannelSlot& channel(size_t idx) const { return channels_[idx]; }
+
+    // Browser mics all arrive from the bridge's own address. The bridge names the
+    // phone behind each of its ports before it relays that phone's first packet.
+    void set_phone(uint32_t bridge_ip, uint16_t port, uint32_t phone_ip) {
+        for (auto& r : relays_) {
+            if (r.bridge_ip == bridge_ip && r.port == port) {
+                r.phone_ip = phone_ip;
+                return;
+            }
+        }
+        relays_[relay_cursor_] = {bridge_ip, port, phone_ip};
+        relay_cursor_ = (relay_cursor_ + 1) % relays_.size();
+    }
 
     int take_output_peak() { return output_peak_.exchange(0); }
 
@@ -393,12 +443,13 @@ public:
 
         int slot = find_slot(stream_id);
         if (slot < 0) {
-            slot = allocate_slot(now_ns);
+            const uint32_t phone = phone_for(source_ip_host, source_port_host);
+            slot = allocate_slot(now_ns, phone);
             if (slot < 0) return out;
             if (channels_[slot].occupied) {
                 retire(channels_[slot].stream_id);
             }
-            channels_[slot].assign(stream_id, source_ip_host, source_port_host, frames, seq);
+            channels_[slot].assign(stream_id, source_ip_host, source_port_host, frames, seq, phone);
             update_queue_level(size_t(slot));
         }
 
@@ -433,13 +484,12 @@ public:
             const unsigned chunk = std::min<unsigned>(frames - done, 4096u);
             float mono[4096]{};
             for (auto& ch : channels_) {
-                ch.mix(mono, chunk, target, adapt);
+                ch.add_voice(mono, chunk, target, adapt);
             }
             float* dst = stereo_interleaved + size_t(done) * 2;
             for (unsigned i = 0; i < chunk; ++i) {
                 master_ramp_ += std::clamp(goal - master_ramp_, -0.004f, 0.004f);
-                const float v = mono[i] * master_ramp_;
-                const float limited = v / (1.0f + std::abs(v));
+                const float limited = limiter_.process(mono[i] * master_ramp_, kCeiling);
                 peak = std::max(peak, std::abs(limited));
                 dst[2 * i] = limited;
                 dst[2 * i + 1] = limited;
@@ -453,7 +503,7 @@ public:
 private:
     void update_queue_level(size_t idx) {
         auto& ch = channels_[idx];
-        ch.queue.level.store(ch.muted.load() ? 0.0f : ch.gain.load());
+        ch.queue.level.store(ch.muted.load() ? 0.0f : 1.0f);
     }
 
     int find_slot(uint64_t stream_id) const {
@@ -465,7 +515,25 @@ private:
         return -1;
     }
 
-    int allocate_slot(int64_t now_ns) const {
+    uint32_t phone_for(uint32_t ip, uint16_t port) const {
+        for (const auto& r : relays_) {
+            if (r.bridge_ip == ip && r.port == port) return r.phone_ip;
+        }
+        return ip;
+    }
+
+    int allocate_slot(int64_t now_ns, uint32_t phone) const {
+        // A returning phone gets its previous number once its old stream is silent.
+        // Two live senders at one address still get separate numbers.
+        int previous = -1;
+        for (size_t i = 0; i < kMaxChannels; ++i) {
+            const auto& ch = channels_[i];
+            if (ch.occupied && ch.phone_ip == phone && now_ns - ch.last_ns > kRejoinNs &&
+                (previous < 0 || ch.last_ns < channels_[previous].last_ns)) {
+                previous = int(i);
+            }
+        }
+        if (previous >= 0) return previous;
         for (size_t i = 0; i < kMaxChannels; ++i) {
             if (!channels_[i].occupied) return int(i);
         }
@@ -502,6 +570,9 @@ private:
     EVP_CIPHER_CTX* cipher_ = nullptr;
     uint8_t key_[16]{};
     std::array<ChannelSlot, kMaxChannels> channels_{};
+    struct Relay { uint32_t bridge_ip = 0; uint16_t port = 0; uint32_t phone_ip = 0; };
+    std::array<Relay, 16> relays_{};
+    size_t relay_cursor_ = 0;
     std::array<uint64_t, kMaxRetired> retired_{};
     size_t retired_count_ = 0;
     size_t retired_cursor_ = 0;
@@ -513,6 +584,7 @@ private:
     std::atomic<float> master_level_{0.25f};
     std::atomic<int> output_peak_{0};
     float master_ramp_ = 0.0f;
+    Limiter limiter_;
 };
 
 } // namespace roommic

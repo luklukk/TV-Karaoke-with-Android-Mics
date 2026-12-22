@@ -8,11 +8,11 @@ RoomMic runs as a Tauri desktop app. The Docker receiver was removed because res
 
 CI builds the package, installs it, and drives the window on a virtual display. It also mixes an encrypted test mic with another player through one virtual output, then checks that muting vocals preserves the other signal. Physical playback alongside Chromium and KaraFun still needs verification.
 
-Source is 0.8.0. The latest signed release is 0.7.1, which predates the browser mic. Hold the next signed release until the hardware test below passes.
+Source is 0.9.0. The latest signed release is 0.7.1, which predates the browser mic. Hold the next signed release until the hardware test below passes.
 
 ## Install on the media PC
 
-1. Remove the old container and free UDP 41747 and 41748. See [moving from Docker](../linux.md#move-from-the-docker-receiver) to keep the previous settings and link.
+1. Remove the old container and free UDP 41747 and 41748. See [moving from Docker](../linux.md#move-from-the-docker-receiver) to keep the previous settings and certificate.
 2. Check the release with `. /etc/os-release && echo "$VERSION"`. The package targets Ubuntu 24.04 and newer.
 3. [Install the package](../../README.md#install) from any administrator account.
 4. Open RoomMic from the desktop account that is signed in at the screen. That account owns the sound card. An SSH account sees only Dummy Output.

@@ -22,6 +22,7 @@ if not ENGINE.exists():
 
 COMMAND = re.compile(
     r"j [01]|[muq]|v (?:[0-9]{1,2}|100)|t (?:[2-9]|[1-7][0-9]|80)|c [1-4] (?:[mu]|[0-9]{1,2}|1[0-4][0-9]|150)"
+    r"|e [1-4] [0-4] (?:[0-9]{1,2}|100)"
 )
 
 
@@ -80,7 +81,7 @@ class Panel(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; connect-src 'self' wss: ws:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+            "default-src 'self'; connect-src 'self' wss: ws:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
         )
         self.end_headers()
 
@@ -92,7 +93,11 @@ class Panel(BaseHTTPRequestHandler):
             "/qr.js": ("qr.js", "text/javascript"),
             "/mic": ("mic.html", "text/html; charset=utf-8"),
             "/mic.js": ("mic.js", "text/javascript"),
+            "/mic-art.js": ("mic-art.js", "text/javascript"),
+            "/mic-themes.json": ("themes/mic-themes.json", "application/json"),
             "/mic.css": ("mic.css", "text/css"),
+            "/boss.js": ("boss.js", "text/javascript"),
+            "/boss.css": ("boss.css", "text/css"),
             "/mic-worklet.js": ("mic-worklet.js", "text/javascript"),
             "/roommic.svg": ("roommic.svg", "image/svg+xml"),
         }
@@ -111,11 +116,11 @@ class Panel(BaseHTTPRequestHandler):
         if (
             self.headers.get("Host") != s.authority
             or self.headers.get("Origin") != s.origin
-            or not s.key
-            or not hmac.compare_digest(
-                self.headers.get("X-RoomMic", "").encode(), s.key.encode()
-            )
         ):
+            return self.send_error(403)
+        if self.path == "/join":
+            return self.join()
+        if not self.authorized():
             return self.send_error(403)
         if self.path.startswith("/service/"):
             return self.service_request()
@@ -129,6 +134,14 @@ class Panel(BaseHTTPRequestHandler):
             return self.send_error(400)
         self.send_response(204 if s.send(self.headers.get("X-Session"), cmd) else 409)
         self.end_headers()
+
+    def authorized(self):
+        return hmac.compare_digest(
+            self.headers.get("X-RoomMic", "").encode(), self.server.key.encode()
+        )
+
+    def join(self):
+        self.send_error(404)
 
     def service_request(self):
         self.send_error(404)

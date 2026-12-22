@@ -30,9 +30,15 @@ If you wipe the PC now and then, see [reinstall after a wipe](docs/linux.md#rein
 2. Choose **Check outputs** and confirm the browser and RoomMic share your intended device. RoomMic warns at the top of the window if it finds no usable speakers.
 3. **Browser** — scan **Mic QR**, accept the certificate after checking it with the host, grant microphone access and keep the tab open. **Android** — install the [phone app](docs/android.md), tap **Find** or enter the displayed receiver IP, enter the room code and tap **Grab the Mic**. KaraFun's own remote QR is for song selection.
 4. Start with the amp low. Unmute one phone, check its meter, then unmute Master. Raise gain gradually. **Mute all** or **Esc** silences the vocal mix. Keep the hardware volume control within reach. A limiter cannot prevent acoustic feedback.
+
+   RoomMic evens out each voice and adds up to 12 dB, so set loudness with the mixer and leave **Mic boost** at 100% unless a phone is very quiet. Each mic has its own effect menu with Room, Hall, Echo and Double, and a slider for the amount.
+
+   Singers tap **Theme** on their mic page to pick one of seven animated mics.
 5. **End room** disconnects the singers and leaves the music playing. Closing the window also ends the room. Close Android capture with **Leave Stage**.
 
-**Control link** shows a private link for running the mixer from a laptop or phone. Anyone with that link controls the mixer, and singers can see the screen, so open it only when you need it.
+The first person to join in a browser is the boss. Their page gets a **Mixer** tab next to the mic, which works from a laptop too. If the boss is gone for two minutes, the role passes to the browser singer who joined earliest and is still connected. The desktop window always has the mixer. To pick a new boss, end the room and start another. The Android app cannot be the boss.
+
+A phone that reconnects from the same IP address gets its previous mic number back unless someone else has taken it.
 
 ## Guides
 
@@ -45,7 +51,7 @@ If you wipe the PC now and then, see [reinstall after a wipe](docs/linux.md#rein
 
 ## Privacy and limits
 
-Use a trusted private network. Keep UDP 41747–41748 and TCP 41749 off the public internet. The room code is a shared secret. Give it only to singers you trust. Muting does not release microphone access. Leave the stage to stop capture. Browser capture requires a secure context and may stop in the background.
+Use a trusted private network. Keep UDP 41747–41748 and TCP 41749 off the public internet. The room code is a shared secret. Give it only to singers you trust, and let the boss join first. Muting does not release microphone access. Leave the stage to stop capture. Browser capture requires a secure context and may stop in the background.
 
 The Linux integration test runs the packaged app and verifies concurrent playback and independent microphone mute on a virtual output. Physical latency, sustained Wi-Fi performance and KaraFun coexistence depend on your equipment. RTT measures a network round trip. It cannot tell you the time from your voice to the speakers. Avoid Bluetooth in the monitoring path.
 

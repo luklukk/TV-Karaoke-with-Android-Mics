@@ -291,7 +291,6 @@ def main():
     elif args.action == "link":
         link()
     elif args.action == "rotate":
-        save(STATE / "token", secrets.token_urlsafe(24))
         ctl("restart", SERVICE)
         link()
     elif args.action == "status":

@@ -129,6 +129,7 @@ fn valid(command: &str) -> bool {
         ["v", v] => number(v, 0, 100),
         ["t", t] => number(t, 2, 80),
         ["c", i, v] => number(i, 1, 4) && (matches!(*v, "m" | "u") || number(v, 0, 150)),
+        ["e", i, effect, amount] => number(i, 1, 4) && number(effect, 0, 4) && number(amount, 0, 100),
         _ => false,
     }
 }
@@ -206,10 +207,10 @@ fn desktop() {
 mod tests {
     #[test]
     fn mixer_commands_only() {
-        for command in ["q","m","u","heartbeat","j 0","j 1","v 100","c 1 m","c 4 150","t 2"] {
+        for command in ["q","m","u","heartbeat","j 0","j 1","v 100","c 1 m","c 4 150","t 2","e 1 0 0","e 4 4 100"] {
             assert!(super::valid(command));
         }
-        for command in ["m\nu","j 2","a 128 3","v 101","t 81","c 5 u","c 0 m","c 1 151","--key"] {
+        for command in ["m\nu","j 2","a 128 3","v 101","t 81","c 5 u","c 0 m","c 1 151","e 1 5 10","e 5 1 10","e 1 1 101","e 1 1","--key"] {
             assert!(!super::valid(command));
         }
     }

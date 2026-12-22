@@ -82,8 +82,11 @@ int main() {
     const uint32_t phone1 = 0xc0a80114u; // 192.168.1.20
     const uint32_t phone2 = 0xc0a80115u; // 192.168.1.21
     const uint32_t pub_ip = 0x01010101u;
-    const std::vector<int16_t> tone1(240, 8192);
-    const std::vector<int16_t> tone2(240, 4096);
+    std::vector<int16_t> tone1(240), tone2(240);
+    for (int i = 0; i < 240; ++i) { // 1 kHz, continuous across packets
+        tone1[i] = int16_t(8192 * std::sin(i * 6.2831853 / 48));
+        tone2[i] = tone1[i] / 2;
+    }
 
     // 2. Reject public IP, bad tag, bad offset
     auto p0 = make_packet(key, 0x1111ULL, 0, tone1);
@@ -144,8 +147,13 @@ int main() {
         assert(core.ingest_packet(q.data(), q.size(), phone2, 50001, 65'000'000 + b * 5'000'000LL).accepted);
         core.render(stereo, 128);
     }
-    // Expected steady mono ~ (4096/32768)*0.75*0.5 = 0.046875, soft-limited ~ 0.0448
-    assert(stereo[254] > 0.04f && stereo[254] < 0.05f && std::abs(stereo[254] - stereo[255]) < 1e-6f);
+    // A 0.125 peak becomes ~0.047 at these faders before 9-12 dB of leveling.
+    float loudest = 0;
+    for (int i = 0; i < 128; ++i) {
+        loudest = std::max(loudest, std::abs(stereo[2 * i]));
+        assert(stereo[2 * i] == stereo[2 * i + 1]);
+    }
+    assert(loudest > 0.1f && loudest < 0.3f);
 
     // Mute channel 0, ensure channel 1 still audible
     core.set_channel_muted(0, true);
@@ -169,6 +177,30 @@ int main() {
     // Retired stream 0x1111 can no longer be accepted
     auto old_pkt = make_packet(key, 0x1111ULL, 5, tone1);
     assert(!core.ingest_packet(old_pkt.data(), old_pkt.size(), phone1, 50000, later + 1'000'000).accepted);
+
+    // 7. A returning phone keeps its number, even when other numbers are free
+    roommic::ReceiverCore room;
+    assert(room.init(key, 10));
+    const auto join = [&](uint64_t id, uint32_t ip, uint16_t port, int64_t ms) {
+        auto packet = make_packet(key, id, 0, tone1);
+        return room.ingest_packet(packet.data(), packet.size(), ip, port, ms * 1'000'000).channel;
+    };
+    assert(join(1, phone1, 50000, 1000) == 0);
+    assert(join(2, phone2, 50000, 1000) == 1);
+    assert(join(3, phone2, 50001, 5000) == 1);
+    // Two live senders at one address do not replace each other
+    assert(join(4, phone2, 50002, 5100) == 2);
+    // Browser phones share the bridge's address and are told apart by port
+    const uint32_t bridge = 0xc0a80101u, tablet = 0xc0a80130u;
+    room.set_phone(bridge, 40000, tablet);
+    assert(join(5, bridge, 40000, 5200) == 3);
+    assert(room.channel(3).phone_ip == tablet);
+    room.set_phone(bridge, 40001, phone1);
+    assert(join(6, bridge, 40001, 9000) == 0);
+    room.set_phone(bridge, 40002, tablet);
+    assert(join(7, bridge, 40002, 9000) == 3);
+    // Only the bridge's own address uses the mapping
+    assert(join(8, phone2, 40001, 9100) == 1);
 
     puts("linux core tests passed");
     return 0;

@@ -2,6 +2,22 @@
 
 Use the [current setup guide](README.md) for installation. Older entries describe specific revisions and hardware trials. They may mention superseded settings and tools.
 
+## 2026-12-22 · 0.9.0 combines vocals, joining and themes
+
+The desktop app is 0.9.0 and the LAN package is 0.8.0. The boss's tab bar covered the stage buttons once the mic filled 75% of the screen, so the mic now takes 75% of the space above that bar. Its artwork stops drawing while the mixer tab is open.
+
+## 2026-12-22 · Louder vocals and effects
+
+Mics clipped before they were loud. Phone boost was cut off hard at full scale, while the receiver lowered the default voice by about 14.5 dB and then ran it through `x/(1+|x|)`, which bends every level and never reaches full output. Raising boost to compensate only clipped the phone. Senders now limit instead of cutting. The receiver levels each voice with 12 dB of makeup and uses a limiter that is linear below −1 dBFS.
+
+`tools/vocal_test.cpp` runs synthetic signals through the real mixer. A −1 dBFS 500 Hz tone at full faders went from −8.7 dB with 10.4% distortion to −4.4 dB with 0.04%. A synthetic voice at the starting faders rose 9.1 dB. The browser sender at 200% boost went from 13.1% to 0.1% distortion. Room, Hall, Echo and Double run per mic and leave the dry voice undelayed. No phone, speaker or feedback measurement was made. More gain also brings feedback closer.
+
+## 2026-12-22 · Room code joining and the boss
+
+The long control token left the URL. Guests join with the room code, and the first browser guest is the boss with the mixer in a second tab of the mic page. The tab stays inside one page because phones can stop capture when its page is hidden. The role returns to a boss who reconnects within two minutes. Audio encryption never used the token, so it is unchanged.
+
+Browser mics used to reach the receiver from the bridge's address, which hid the phone's own. The bridge now names the phone behind each port, so the mixer shows real addresses and a returning phone gets its previous number.
+
 ## 2026-12-22 · Desktop app replaces Docker
 
 Docker was meant to make the receiver a portable part of a homelab that is wiped now and then. It needed the signed-in user's PipeWire socket and UID, matching mounts, published ports and boot ordering, so it was harder to restore than a package. On the media PC the container used the SSH account's PipeWire and reached only Dummy Output. The Docker receiver, its exclusive ALSA backend and their tests were removed. Their source remains in Git at `601bb18`.
@@ -198,3 +214,11 @@ Ubuntu unified run 50718307862 also passed, including the managed restart test a
 Previously Docker opened a direct ALSA handle at boot and kept rendering silence after the host left. The HTTPS launcher now waits for an explicit host request. Closing the last host connection mutes the room and allows ten seconds for reconnection before closing audio and discovery. End room stops the receiver immediately. Discovery, browser mic access and UDP playback belong to the room. Direct ALSA is still exclusive during a session. No desktop login, display access, Home Assistant integration or Docker socket is needed.
 
 The root build extends the standalone linux/docker/compose.yaml. The amd64 workflow now bundles that definition and a launcher with the image and offline instructions. Local loopback tests covered an unavailable engine, simultaneous host tabs, reattachment, stale controls and final audio process exit. The NUC has not been changed or tested by this update.
+
+## Mic themes
+
+`linux/ui/themes/mic-themes.json` holds the artwork for every mic theme. The browser page draws it with `linux/ui/mic-art.js`, so a change to the artwork needs no code. Each theme is its own scene. To add one, give it an entry in `themes` and draw in a 360 by 600 box. Let ground and sky run past the sides, because wide screens show more.
+
+- `f` and `s` are fill and stroke. `m` mirrors a part, `on` limits it to `live` or `muted`, `g` groups parts and `use` reuses one from `defs`.
+- `a` moves a part around pivot `p`: property, swing, speed, phase, push per voice level, extra swing per voice level. `drawPart` in `mic-art.js` lists the special moves, such as `loop`, `lit` and `voice`.
+- Paths take absolute `M L Q C Z` commands only.

@@ -9,7 +9,9 @@ import lan
 host = "127.0.0.1"
 context, _ = lan.tls_context(host)
 with lan.LanMixer(host, 0, [".tools/panel-fixture"], context, on_demand=True) as server:
-    print(server.origin + "/#" + server.key, flush=True)
+    # The desktop window opens the room in the real app.
+    server.start_room().clients.add("desktop")
+    print(server.origin + "/mic#K7P-4M9", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

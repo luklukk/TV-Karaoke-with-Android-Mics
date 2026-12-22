@@ -18,16 +18,42 @@ root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "linux"))
 from lan import LanMixer, private, tls_context
 import daemon_state
+from join import join
+from roles import HOLD, Roles
 
 with tempfile.TemporaryDirectory() as tmp, patch.object(daemon_state, "STATE", Path(tmp)):
-    token = daemon_state.identity()
-    assert token and daemon_state.identity() == token
-    (Path(tmp) / "token").write_text("  ")
-    try:
-        daemon_state.identity()
-        raise AssertionError("Empty host token accepted")
-    except ValueError:
-        pass
+    saved = "a" * 32
+    (Path(tmp) / "boss").write_text(saved)
+    assert daemon_state.restored_boss() == saved
+    assert daemon_state.restored_boss() is None
+    (Path(tmp) / "boss").write_text("  ")
+    assert daemon_state.restored_boss() is None
+
+with patch("roles.time.monotonic", return_value=0) as clock:
+    roles = Roles()
+    boss, second, third = roles.join(), roles.join(), roles.join()
+    assert roles.is_boss(boss) and not roles.is_boss(second)
+    assert not roles.is_boss("") and not roles.is_boss(None)
+    roles.connect(boss, "mic")
+    roles.connect(third, "mic")
+    roles.disconnect(boss, "mic")
+    clock.return_value = HOLD - 1
+    roles.tick()
+    assert roles.is_boss(boss), "Boss lost the role while briefly away"
+    assert roles.join(boss) == boss
+    clock.return_value = HOLD
+    roles.tick()
+    assert roles.is_boss(third), "Role should pass to a connected singer"
+    assert roles.join(boss) != boss, "An absent guest's token should expire"
+    roles.disconnect(third, "mic")
+    clock.return_value = HOLD * 3
+    roles.tick()
+    assert roles.is_boss(third), "Keep the role when nobody is there to take it"
+    roles.connect(roles.join("chosen by the client"), "mic")
+    roles.tick()
+    assert not roles.is_boss(third) and not roles.is_boss("chosen by the client")
+    roles.reset()
+    assert not roles.is_boss(third)
 
 assert all(map(private, ["192.168.1.3", "10.0.1.4", "172.31.4.5"]))
 assert not any(
@@ -54,7 +80,7 @@ def send(path, body="", session="", status=200, **override):
         body,
         headers={
             "Origin": server.origin,
-            "X-RoomMic": server.key,
+            "X-RoomMic": boss,
             "X-Session": session,
             **override,
         },
@@ -75,7 +101,23 @@ def until(stream, **expected):
 
 
 try:
+    link = server.origin + "/mic"
+    boss = ""
+    join(link, "K7P-4M9", status=409)
+    send("/service/status", status=403)
     room = server.start_room()
+    with room.changed:
+        assert room.changed.wait_for(lambda: room.info, 5)
+    assert server.join_link() == link + "#K7P-4M9"
+    join(link, "WRONG1", status=403)
+    first_guest = join(link, "k7p4m9")
+    assert first_guest["boss"]
+    boss = first_guest["token"]
+    guest = join(link, "K7P-4M9")
+    assert not guest["boss"] and guest["token"] != boss
+    assert join(link, "K7P-4M9", boss) == first_guest
+    for path in ("/service/status", "/stream", "/control"):
+        send(path, status=403, **{"X-RoomMic": guest["token"]})
     send("/service/status", status=403, **{"X-RoomMic": "bad"})
     info = json.loads(send("/service/status").read())
     assert not info["managed"]
@@ -138,7 +180,7 @@ try:
         assert reply == b"ROOMMIC!41748 127.0.0.1", reply
 
     # Verify browser mic static routes + WebSocket auth/RTT/audio bridge
-    for asset in ("/mic", "/mic.js", "/mic.css", "/mic-worklet.js", "/qr.js"):
+    for asset in ("/mic", "/mic.js", "/mic-art.js", "/mic-themes.json", "/mic.css", "/mic-worklet.js", "/qr.js"):
         conn = http.client.HTTPSConnection(
             *server.server_address, timeout=4, context=ssl._create_unverified_context()
         )
@@ -208,14 +250,27 @@ try:
     assert b"101 Switching Protocols" in h2, h2
     ws_client_send(w2, 0x1, json.dumps({"code": "k7p 4m9"}).encode())
     op, body = ws_client_recv(w2)
-    assert op == 0x1 and json.loads(body) == {"ok": True, "frames": 96, "rate": 48000}
+    assert op == 0x1 and json.loads(body).items() >= {"ok": True, "frames": 96, "boss": False}.items()
+    guest = json.loads(body)["token"]
     ping = struct.pack("<d", 1234.5)
     ws_client_send(w2, 0x2, ping)
     op, pong = ws_client_recv(w2)
     assert op == 0x2 and pong == ping
+    # A singer hears about it when the role reaches their phone.
+    server.roles.boss = guest
+    ws_client_send(w2, 0x2, ping)
+    # The server may notice the change before or after it echoes the ping.
+    assert sorted(ws_client_recv(w2) for _ in range(2)) == [(0x1, b'{"boss": true}'), (0x2, ping)]
+    send("/service/status", status=403)
+    send("/service/status", **{"X-RoomMic": guest})
     ws_client_send(w2, 0x2, b"\x00\x10" * 96)
     ws_client_send(w2, 0x8, b"")
     w2.close()
+    # Guessing is slowed down, even with the right code at the end.
+    server.misses.clear()
+    for _ in range(10):
+        join(link, "WRONG1", status=403)
+    join(link, "K7P-4M9", status=429)
     print("Shared LAN HTTPS tests passed")
 finally:
     server.shutdown()

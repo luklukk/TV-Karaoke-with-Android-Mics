@@ -7,6 +7,9 @@
 <title>RoomMic · Stage Mic</title>
 <link rel="icon" href="/roommic.svg">
 <link rel="stylesheet" href="/mic.css">
+<link rel="stylesheet" href="/boss.css">
+<script defer src="/boss.js"></script>
+<script defer src="/mic-art.js"></script>
 <script defer src="/mic.js"></script>
 </head>
 <body>
@@ -21,9 +24,9 @@
     <span id="netPill" class="pill net">Connecting…</span>
   </div>
 
-  <canvas id="micCanvas" width="520" height="600" role="button" tabindex="0" aria-label="Karaoke microphone toggle"></canvas>
+  <canvas id="micCanvas" role="button" tabindex="0" aria-label="Karaoke microphone toggle"></canvas>
 
-  <div id="themes" class="themes" role="group" aria-label="Microphone glow color"></div>
+  <div id="themes" class="themes" role="group" aria-label="Microphone theme"></div>
 
   <p id="clipNote" class="clip" aria-live="polite"></p>
   <p id="errorBox" class="error" role="alert" hidden></p>
@@ -32,14 +35,15 @@
     <label for="codeInput">ROOM CODE</label>
     <input id="codeInput" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="36" placeholder="K7P-4M9">
     <button id="grabBtn" class="primary">Grab the Mic</button>
-    <p class="hint">Starts muted · tap the mic on stage when you’re ready to sing</p>
+    <p class="hint">Starts muted · tap the mic on stage when you’re ready to sing. The first person to join gets the mixer.</p>
   </section>
 
   <section id="liveControls" class="controls" hidden>
     <button id="toggleBtn" class="primary big">TAP TO SING</button>
     <div class="stageActions">
-      <button id="settingsBtn" class="secondary" type="button" aria-expanded="false" aria-controls="micSettings">Mic settings</button>
-      <button id="leaveBtn" class="leave" type="button">Leave Stage</button>
+      <button id="themeBtn" class="secondary" type="button" aria-expanded="false" aria-controls="themes">Theme</button>
+      <button id="settingsBtn" class="secondary" type="button" aria-expanded="false" aria-controls="micSettings">Settings</button>
+      <button id="leaveBtn" class="leave" type="button">Leave</button>
     </div>
     <div id="micSettings" class="card compact" hidden>
       <div class="sliderHead">
@@ -50,5 +54,9 @@
     </div>
   </section>
 </main>
+<nav id="tabs" aria-label="Boss controls" hidden>
+  <button id="micTab" type="button" aria-pressed="true">Mic</button>
+  <button id="mixerTab" type="button" aria-pressed="false">Mixer</button>
+</nav>
 </body>
 </html>

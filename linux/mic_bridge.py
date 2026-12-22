@@ -4,13 +4,13 @@ import base64
 import ctypes
 import ctypes.util
 import hashlib
-import hmac
 import json
 import re
 import secrets
 import socket
 import struct
 import threading
+import time
 
 WS_GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 VALID_FRAME_BYTES = {96, 192, 240, 480, 960}  # 48, 96, 120, 240, 480 PCM16 frames
@@ -236,6 +236,8 @@ def serve_mic_websocket(handler, server, audio_port=41748):
     sock = handler.connection
     udp = None
     sender = None
+    token = None
+    session = secrets.token_hex(16)
     try:
         with server.lock:
             room = server.room
@@ -247,8 +249,8 @@ def serve_mic_websocket(handler, server, audio_port=41748):
                 handler.send_error(503)
                 return
             room_info = json.loads(room.info.decode("utf-8"))
-            room_code = room_info.get("code", "")
-        if not room_code:
+            expected = normalize_code(room_info.get("code", ""))
+        if not expected:
             handler.send_error(503)
             return
 
@@ -264,10 +266,11 @@ def serve_mic_websocket(handler, server, audio_port=41748):
             return
         auth = json.loads(raw.decode("utf-8"))
         code = auth.get("code") if isinstance(auth, dict) else None
-        supplied = normalize_code(code) if isinstance(code, str) and code.isascii() else ""
-        expected = normalize_code(room_code)
-        if not supplied or not hmac.compare_digest(supplied, expected):
-            ws_send(sock, 0x1, json.dumps({"ok": False, "error": "Wrong room code"}).encode())
+        known = auth.get("token") if isinstance(auth, dict) else None
+        phone = handler.client_address[0]
+        token, error = server.admit(phone, code, known)
+        if error:
+            ws_send(sock, 0x1, json.dumps({"ok": False, "error": error[1]}).encode())
             ws_send(sock, 0x8, struct.pack("!H", 1008))
             return
 
@@ -275,14 +278,29 @@ def serve_mic_websocket(handler, server, audio_port=41748):
         udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         udp.bind((target_host, 0))
         sender = AesGcmSender(expected)
-        ws_send(sock, 0x1, json.dumps({"ok": True, "frames": 96, "rate": 48000}).encode())
+        # Name the phone behind this port so it can get its previous mic number back.
+        room.write(f"p {target_host} {udp.getsockname()[1]} {phone}")
+        server.roles.connect(token, session)
+        boss = server.roles.is_boss(token)
+        ws_send(
+            sock,
+            0x1,
+            json.dumps(
+                {"ok": True, "frames": 96, "rate": 48000, "token": token, "boss": boss}
+            ).encode(),
+        )
 
         sock.settimeout(1.0)
+        heard = time.monotonic()
         while not server.stopping and not room.ended:
             try:
                 opcode, payload = ws_recv(sock, max_len=2048)
             except socket.timeout:
+                # A phone that lost Wi-Fi never says goodbye. Free its place.
+                if time.monotonic() - heard > 10:
+                    break
                 continue
+            heard = time.monotonic()
             if opcode == 0x8:  # Close
                 ws_send(sock, 0x8, b"")
                 break
@@ -293,12 +311,16 @@ def serve_mic_websocket(handler, server, audio_port=41748):
                 n = len(payload)
                 if n == 8:
                     ws_send(sock, 0x2, payload)
+                    if server.roles.is_boss(token) != boss:
+                        boss = not boss
+                        ws_send(sock, 0x1, json.dumps({"boss": boss}).encode())
                 elif n in VALID_FRAME_BYTES:
                     pkt = sender.pack(payload)
                     udp.sendto(pkt, (target_host, audio_port))
     except (EOFError, OSError, ValueError, json.JSONDecodeError, RuntimeError):
         pass
     finally:
+        server.roles.disconnect(token, session)
         if sender:
             sender.close()
         if udp:
