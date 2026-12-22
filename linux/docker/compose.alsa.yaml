@@ -4,7 +4,7 @@ services:
     user: "${ROOMMIC_UID:-1000}:${ROOMMIC_GID:-1000}"
     image: roommic:local
     environment:
-      ROOMMIC_HTTPS_PORT: "${ROOMMIC_HTTPS_PORT:-443}"
+      ROOMMIC_HTTPS_PORT: "${ROOMMIC_HTTPS_PORT:-8443}"
       ROOMMIC_IP: "${ROOMMIC_IP:-}"
       ROOMMIC_SINK: "${ROOMMIC_SINK:-}"
       ROOMMIC_PERIOD: "${ROOMMIC_PERIOD:-}"
@@ -14,7 +14,7 @@ services:
     pull_policy: never
     # Compose creates a private bridge. Publish only on the selected LAN address.
     ports:
-      - "${ROOMMIC_IP:?Set ROOMMIC_IP to the host LAN IPv4}:${ROOMMIC_HTTPS_PORT:-443}:8080/tcp"
+      - "${ROOMMIC_IP:?Set ROOMMIC_IP to the host LAN IPv4}:${ROOMMIC_HTTPS_PORT:-8443}:8443/tcp"
       - "${ROOMMIC_IP:?Set ROOMMIC_IP to the host LAN IPv4}:41748:41748/udp"
       - "${ROOMMIC_IP:?Set ROOMMIC_IP to the host LAN IPv4}:41747:41747/udp"
     restart: unless-stopped

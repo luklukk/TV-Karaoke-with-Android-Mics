@@ -75,12 +75,13 @@ docker inspect "$(compose ps -q receiver)" | python3 -c '
 import json, os, sys
 container = json.load(sys.stdin)[0]
 network = container["NetworkSettings"]
+assert container["Config"]["Entrypoint"][-2:] == ["--port", "8443"]
 assert container["HostConfig"]["NetworkMode"] == "roommic_default"
 assert network["Networks"]["roommic_default"]["IPAddress"] != os.environ["ROOMMIC_IP"]
 ports = network["Ports"]
-assert set(ports) == {"8080/tcp", "41748/udp", "41747/udp"}, ports
+assert set(ports) == {"8443/tcp", "41748/udp", "41747/udp"}, ports
 for name, bindings in ports.items():
-    public_port = "443" if name == "8080/tcp" else name.split("/")[0]
+    public_port = name.split("/")[0]
     assert bindings == [{"HostIp": os.environ["ROOMMIC_IP"], "HostPort": public_port}], bindings
 print("Private Compose bridge and three LAN-only port mappings verified")
 '

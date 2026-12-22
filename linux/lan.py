@@ -389,7 +389,11 @@ class LanMixer(ThreadingHTTPServer):
             self.version = os.environ.get("ROOMMIC_REVISION", "unknown")[:12]
         self.slots = threading.BoundedSemaphore(32)
         self.mic_slots = threading.BoundedSemaphore(4)
-        super().__init__((host, port), RemotePanel)
+        # Only Docker publishes the HTTPS port through a private bridge.
+        # The host LAN address is never assigned to a container interface.
+        self.audio_host = host
+        listen_host = "0.0.0.0" if DOCKER else host
+        super().__init__((listen_host, port), RemotePanel)
         self.advertised_host = advertised_host or host
         self.on_demand = on_demand
         self.idle_grace = 10
@@ -398,7 +402,7 @@ class LanMixer(ThreadingHTTPServer):
         if not self.on_demand:
             self.start_discovery()
 
-        # Compose publishes standard HTTPS while the unprivileged listener stays on 8080.
+        # Host validation and links must use the externally published port.
         public_port = int(os.getenv("ROOMMIC_HTTPS_PORT", self.server_port)) if DOCKER else self.server_port
         self.authority = self.advertised_host
         if public_port != 443:

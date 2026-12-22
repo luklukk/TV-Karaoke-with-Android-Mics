@@ -118,7 +118,8 @@ class Monitor:
         if self.idle != idle:
             save(STATE / "activity", "idle" if idle else "busy")
             self.idle = idle
-        if now >= self.next_check:
+        # The Docker host owns its LAN address. Only probe a native listener.
+        if self.server.server_address[0] != "0.0.0.0" and now >= self.next_check:
             self.next_check = now + 30
             # A changed DHCP lease requires new bindings and a new IP certificate.
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:

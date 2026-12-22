@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as tmp:
     environment:
       ROOMMIC_IP: "192.168.88.1"
     ports:
-      - "192.168.88.1:443:8080/tcp"
+      - "192.168.88.1:8443:8443/tcp"
       - "192.168.88.1:41747:41747/udp"
       - "192.168.88.1:41748:41748/udp"
     volumes:
@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert service["build"]["dockerfile"] == "linux/docker/Dockerfile"
     assert service["environment"]["ROOMMIC_IP"] == "192.168.88.1"
     assert service["environment"]["ROOMMIC_AUDIO"] == "pipewire"
-    assert service["environment"]["ROOMMIC_HTTPS_PORT"] == "443"
+    assert service["environment"]["ROOMMIC_HTTPS_PORT"] == "8443"
     assert service["restart"] == "unless-stopped" and service["read_only"]
     assert service.get("network_mode") != "host" and len(service["ports"]) == 3
     mounts = {v["target"]: v["source"] for v in service["volumes"]}

@@ -271,7 +271,7 @@ def serve_mic_websocket(handler, server, audio_port=41748):
             ws_send(sock, 0x8, struct.pack("!H", 1008))
             return
 
-        target_host = server.server_address[0]
+        target_host = server.audio_host
         udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         udp.bind((target_host, 0))
         sender = AesGcmSender(expected)

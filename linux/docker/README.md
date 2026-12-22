@@ -37,11 +37,11 @@ Both Compose variants run on a project bridge. The receiver listens on its inter
 
 | Port | Use |
 | --- | --- |
-| TCP 443 | HTTPS mixer, guest page and secure microphone WebSocket |
+| TCP 8443 | HTTPS mixer, guest page and secure microphone WebSocket |
 | UDP 41748 | Android microphone audio and receipts |
 | UDP 41747 | Direct RoomMic discovery probes |
 
-Open the full private **HTTPS** link printed by the launcher. The address uses standard HTTPS, for example `https://192.168.1.25/`. Docker maps host port 443 to container port 8080. The certificate remains self-signed. If another service already uses 443 on this address, set `ROOMMIC_HTTPS_PORT=8443` before recreating the container. After upgrading from 41749 or 8080, run `linux/docker/roommic link` from the checkout or `sh roommic link` from the download. Replace the old bookmark with the entire new URL including the secret after `#`. A bare address does not grant mixer access.
+Open the full private **HTTPS** link printed by the launcher. The default is `https://192.168.1.25:8443/` with your own host IP. Docker publishes TCP 8443 on the chosen host address. The service listens on `0.0.0.0:8443` inside the bridge. The certificate remains self-signed. For a different published port, set `ROOMMIC_HTTPS_PORT` before recreating the container. After an upgrade, run `linux/docker/roommic link` from the checkout or `sh roommic link` from the download. Replace the old bookmark with the entire new URL including the secret after `#`. A bare address does not grant mixer access.
 
 Use a trusted private LAN. Keep the three ports off the internet. Do not forward them on the router. PipeWire uses the local socket mount independently of networking.
 
@@ -100,7 +100,7 @@ services:
     environment:
       ROOMMIC_IP: "192.168.1.25"
     ports:
-      - "192.168.1.25:443:8080/tcp"
+      - "192.168.1.25:8443:8443/tcp"
       - "192.168.1.25:41747:41747/udp"
       - "192.168.1.25:41748:41748/udp"
     volumes:
@@ -116,7 +116,7 @@ docker compose up -d --build roommic
 docker compose exec -T roommic cat /etc/roommic/data/link
 ```
 
-If you use a different host HTTPS port, change both the TCP mapping and the inline `ROOMMIC_HTTPS_PORT` value. The internal port remains 8080. To enable revision-based update checks, supply the checkout commit as the optional `build.args.REVISION`.
+If you use a different host HTTPS port, change both the TCP mapping and the inline `ROOMMIC_HTTPS_PORT` value. The internal port remains 8443. To enable revision-based update checks, supply the checkout commit as the optional `build.args.REVISION`.
 
 ## First boot and settings
 
@@ -144,7 +144,7 @@ Restart the receiver after audio setting edits. Rerun the launcher after changin
 
 ## Test music and microphones
 
-1. Verify the printed certificate fingerprint and bookmark the **private** host link. Use `sh roommic link` to retrieve it. Do not share the link fragment. Keep TCP 443 and UDP 41747–41748 private to the trusted LAN.
+1. Verify the printed certificate fingerprint and bookmark the **private** host link. Use `sh roommic link` to retrieve it. Do not share the link fragment. Keep TCP 8443 and UDP 41747–41748 private to the trusted LAN.
 2. Open KaraFun in Chromium **on the Linux host** and play a track at low volume. The mixer link opens on the device where you click it. This package does not launch a desktop, sign you in or control Chromium over SSH. On a headless machine the host needs a graphical session to show lyrics over HDMI.
 3. In the mixer tap **Start room**, then **Check outputs** during playback. Look for both **RoomMic** and **Browser** under the same analog sink. The check shows direct active PipeWire links. A browser may appear as Other playback. It cannot identify a particular song or prove audible sound. For split routes move both streams to the same output in the host's sound settings. `wpctl status` shows routing independently.
 4. Join using the Mic QR or native phone app. Browser microphones need trusted HTTPS and microphone permission. Keep the host tab open. Start with conservative levels, then unmute the phone and Master. Check for speech over the backing track. Mute Master and verify music continues. End the room and verify music still plays. Use KaraFun's Remote Control QR for song requests.

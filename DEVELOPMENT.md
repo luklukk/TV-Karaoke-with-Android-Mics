@@ -8,7 +8,7 @@ The shared PipeWire service is defined in `linux/docker/compose.base.yaml`. The 
 
 ## Docker browser port
 
-Docker serves the mixer and guest microphones on the standard HTTPS port 443. Both Compose variants map it to the non-root listener on 8080. The mixer link and guest QR omit the default port. Existing installations keep the saved private token and need a new bookmark. Native Linux defaults and UDP ports remain unchanged.
+Both Docker variants listen on TCP 8443 inside the container and publish 8443 on the selected LAN address by default. The launcher checks readiness over container loopback. Guest microphone forwarding keeps its private audio address. The native receiver retains its specific IP binding and DHCP checks. Existing Docker installations need an updated TCP mapping and a new bookmark. UDP ports are unchanged.
 
 ## 2026-12-22 · Docker bridge networking
 

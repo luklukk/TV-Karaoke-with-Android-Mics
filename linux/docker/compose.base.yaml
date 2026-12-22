@@ -4,7 +4,7 @@ services:
     user: "${ROOMMIC_UID:-1000}:${ROOMMIC_GID:-1000}"
     image: roommic:local
     environment:
-      ROOMMIC_HTTPS_PORT: "${ROOMMIC_HTTPS_PORT:-443}"
+      ROOMMIC_HTTPS_PORT: "${ROOMMIC_HTTPS_PORT:-8443}"
       ROOMMIC_IP: "${ROOMMIC_IP:-}"
       ROOMMIC_SINK: "${ROOMMIC_SINK:-}"
       ROOMMIC_PERIOD: "${ROOMMIC_PERIOD:-}"
