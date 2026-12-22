@@ -92,6 +92,8 @@ class Panel(BaseHTTPRequestHandler):
             "/qr.js": ("qr.js", "text/javascript"),
             "/mic": ("mic.html", "text/html; charset=utf-8"),
             "/mic.js": ("mic.js", "text/javascript"),
+            "/mic-art.js": ("mic-art.js", "text/javascript"),
+            "/mic-themes.json": ("themes/mic-themes.json", "application/json"),
             "/mic.css": ("mic.css", "text/css"),
             "/mic-worklet.js": ("mic-worklet.js", "text/javascript"),
             "/roommic.svg": ("roommic.svg", "image/svg+xml"),

@@ -73,37 +73,85 @@ body {
 .pill.net.ok { color: var(--accent); }
 
 #micCanvas {
-  width: 240px;
-  height: 278px;
+  width: 100%;
+  height: 34vh;
+  height: 34dvh;
+  min-height: 190px;
   cursor: pointer;
   touch-action: manipulation;
   transition: transform 0.08s ease;
 }
-#micCanvas.preview {
-  width: 158px;
-  height: 182px;
-}
-#micCanvas:active { transform: scale(0.95); }
+#micCanvas:active { transform: scale(0.97); }
 
 .themes {
   display: flex;
-  gap: 14px;
+  gap: 6px;
   justify-content: center;
-  margin: 2px 0;
+  width: 100%;
 }
-.dot {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.35);
-  cursor: pointer;
-  opacity: 0.55;
+.themeChip {
+  flex: 1 1 0;
+  max-width: 52px;
+  height: 46px;
   padding: 0;
+  font-size: 23px;
+  line-height: 1;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--card);
 }
-.dot.active {
-  opacity: 1;
-  border: 3px solid #ffffff;
-  transform: scale(1.1);
+.themeChip.active {
+  border: 2px solid var(--accent);
+  background: #26304a;
+}
+
+/* On stage the mic takes three quarters of the screen. Status and themes sit over it. */
+.stage.live { position: relative; gap: 8px; }
+.stage.live .brand { display: none; }
+.stage.live #micCanvas {
+  width: 100vw;
+  height: 75vh;
+  height: 75dvh;
+}
+.stage.live .pills,
+.stage.live .clip,
+.stage.live .themes {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+}
+.stage.live .pills { top: 10px; justify-content: space-between; pointer-events: none; }
+.stage.live .clip {
+  bottom: calc(100% - 75vh + 8px);
+  bottom: calc(100% - 75dvh + 8px);
+  width: fit-content;
+  margin: 0 auto;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(46, 22, 28, 0.94);
+  pointer-events: none;
+}
+.stage.live .clip:empty { display: none; }
+.stage.live .themes {
+  z-index: 2;
+  bottom: calc(100% - 75vh + 4px);
+  bottom: calc(100% - 75dvh + 4px);
+  padding: 8px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: rgba(13, 18, 32, 0.92);
+}
+.stage.live .themes:not(.open) { display: none; }
+body:has(.stage.live) { padding-top: 0; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .stage.live { width: 100%; flex-direction: row; justify-content: center; }
+  .stage.live #micCanvas { flex: 1 1 0; width: 0; height: 100vh; height: 100dvh; }
+  .stage.live .controls { flex: 0 0 260px; }
+  .stage.live .themes { bottom: 8px; right: 276px; }
+  .stage.live .pills, .stage.live .clip { right: 276px; }
+  .stage.live .clip { bottom: 8px; }
 }
 
 .clip {
@@ -169,7 +217,7 @@ button {
   background: linear-gradient(90deg, var(--accent), var(--accent2));
 }
 .primary.big {
-  height: 64px;
+  height: 54px;
   font-size: 20px;
   letter-spacing: 0.04em;
 }
@@ -183,7 +231,7 @@ button {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 .sliderHead {
   display: flex;
@@ -198,7 +246,7 @@ button {
 }
 .stageActions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   gap: 10px;
   width: 100%;
 }

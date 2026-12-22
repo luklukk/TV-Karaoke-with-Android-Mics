@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - 'app/**'
+      - 'linux/ui/themes/**'
       - 'gradle/**'
       - 'gradle*'
       - 'settings.gradle.kts'
