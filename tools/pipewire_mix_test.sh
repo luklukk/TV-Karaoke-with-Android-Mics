@@ -78,7 +78,7 @@ network = container["NetworkSettings"]
 assert container["HostConfig"]["NetworkMode"] == "roommic_default"
 assert network["Networks"]["roommic_default"]["IPAddress"] != os.environ["ROOMMIC_IP"]
 ports = network["Ports"]
-assert set(ports) == {"41749/tcp", "41748/udp", "41747/udp"}, ports
+assert set(ports) == {"8080/tcp", "41748/udp", "41747/udp"}, ports
 for name, bindings in ports.items():
     assert bindings == [{"HostIp": os.environ["ROOMMIC_IP"], "HostPort": name.split("/")[0]}], bindings
 print("Private Compose bridge and three LAN-only port mappings verified")

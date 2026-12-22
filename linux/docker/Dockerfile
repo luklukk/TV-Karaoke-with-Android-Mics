@@ -21,4 +21,4 @@ COPY linux/ui/index.html linux/ui/mixer.css linux/ui/mixer.js linux/ui/qr.js lin
 ARG REVISION=unknown
 ENV HOME=/etc/roommic/data PYTHONDONTWRITEBYTECODE=1 ROOMMIC_DOCKER=1 ROOMMIC_REVISION=$REVISION
 USER 10001:10001
-ENTRYPOINT ["python3", "lan.py", "--service", "--no-mdns"]
+ENTRYPOINT ["python3", "lan.py", "--service", "--no-mdns", "--port", "8080"]

@@ -2,6 +2,10 @@
 
 Use the [current setup guide](README.md) for installation. Older entries describe specific revisions and hardware trials. They may mention superseded settings and tools.
 
+## Docker browser port
+
+Docker serves the mixer and guest microphones over HTTPS on TCP 8080. Both Compose variants publish the same port that the receiver listens on. Existing installations keep the saved private token and need a new bookmark. Native Linux defaults and UDP ports remain unchanged.
+
 ## 2026-12-22 · Docker bridge networking
 
 Both backends use the Compose project bridge. The host launcher selects a LAN IPv4 before creating the receiver. The server uses that address for its certificate, browser origin, room display and discovery replies. Socket listeners, internal guest microphone forwarding and readiness checks use the container address. Broadcast discovery may not cross this boundary. Manual IP entry and the web guest QR remain available. Tests cover port bindings and synthetic playback. No physical latency measurement was taken.

@@ -25,7 +25,7 @@ linux/docker/roommic up
 linux/docker/roommic audio
 ```
 
-If the only sink is **Dummy Output**, follow the [host audio checklist](linux/docker/README.md) first. Docker uses [bridge networking](linux/docker/README.md#bridge-networking). The launcher publishes TCP 41749 and UDP 41747–41748 on the host LAN address. Set `ROOMMIC_IP` explicitly on multi-interface hosts or when using Compose directly.
+If the only sink is **Dummy Output**, follow the [host audio checklist](linux/docker/README.md) first. Docker uses [bridge networking](linux/docker/README.md#bridge-networking). The launcher publishes TCP 8080 and UDP 41747–41748 on the host LAN address. Set `ROOMMIC_IP` explicitly on multi-interface hosts or when using Compose directly.
 
 1. Compare the certificate fingerprint with the terminal and open the full **private host link**. Keep it to yourself. Choose **Start room**. Master starts muted.
 2. Play a song quietly in Chromium on the receiver. Choose **Check outputs** and confirm the browser and RoomMic share your intended device. The KaraFun link opens on the device where you click it.
@@ -45,7 +45,7 @@ If the only sink is **Dummy Output**, follow the [host audio checklist](linux/do
 
 ## Privacy and limits
 
-Use a trusted private network. Keep UDP 41747–41748 and TCP 41749 off the public internet. Anyone with the private link can control the mixer. The room code is a shared secret. Give it only to singers you trust. Muting does not release microphone access. Leave the stage to stop capture. Browser capture requires a secure context and may stop in the background.
+Use a trusted private network. Keep UDP 41747–41748 and TCP 8080 (Docker) or 41749 (native Linux default) off the public internet. Anyone with the private link can control the mixer. The room code is a shared secret. Give it only to singers you trust. Muting does not release microphone access. Leave the stage to stop capture. Browser capture requires a secure context and may stop in the background.
 
 The Linux integration test verifies concurrent playback and independent microphone mute on a virtual output. Physical latency, sustained Wi-Fi performance and KaraFun coexistence depend on your equipment. RTT measures a network round trip. It cannot tell you the time from your voice to the speakers. Avoid Bluetooth in the monitoring path.
 

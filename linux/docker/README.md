@@ -37,9 +37,11 @@ Both Compose variants run on a project bridge. The receiver listens on its inter
 
 | Port | Use |
 | --- | --- |
-| TCP 41749 | HTTPS mixer, guest page and secure microphone WebSocket |
+| TCP 8080 | HTTPS mixer, guest page and secure microphone WebSocket |
 | UDP 41748 | Android microphone audio and receipts |
 | UDP 41747 | Direct RoomMic discovery probes |
+
+Open the full private **HTTPS** link printed by the launcher. The address uses port 8080, for example `https://192.168.1.25:8080/`. After upgrading from 41749, run `linux/docker/roommic link` from the checkout or `sh roommic link` from the download. Replace the old bookmark with the entire new URL including the secret after `#`. A bare address does not grant mixer access.
 
 Use a trusted private LAN. Keep the three ports off the internet. Do not forward them on the router. PipeWire uses the local socket mount independently of networking.
 
@@ -108,7 +110,7 @@ Restart the receiver after audio setting edits. Rerun the launcher after changin
 
 ## Test music and microphones
 
-1. Verify the printed certificate fingerprint and bookmark the **private** host link. Use `sh roommic link` to retrieve it. Do not share the link fragment. Keep TCP 41749 and UDP 41747–41748 private to the trusted LAN.
+1. Verify the printed certificate fingerprint and bookmark the **private** host link. Use `sh roommic link` to retrieve it. Do not share the link fragment. Keep TCP 8080 and UDP 41747–41748 private to the trusted LAN.
 2. Open KaraFun in Chromium **on the Linux host** and play a track at low volume. The mixer link opens on the device where you click it. This package does not launch a desktop, sign you in or control Chromium over SSH. On a headless machine the host needs a graphical session to show lyrics over HDMI.
 3. In the mixer tap **Start room**, then **Check outputs** during playback. Look for both **RoomMic** and **Browser** under the same analog sink. The check shows direct active PipeWire links. A browser may appear as Other playback. It cannot identify a particular song or prove audible sound. For split routes move both streams to the same output in the host's sound settings. `wpctl status` shows routing independently.
 4. Join using the Mic QR or native phone app. Browser microphones need trusted HTTPS and microphone permission. Keep the host tab open. Start with conservative levels, then unmute the phone and Master. Check for speech over the backing track. Mute Master and verify music continues. End the room and verify music still plays. Use KaraFun's Remote Control QR for song requests.
