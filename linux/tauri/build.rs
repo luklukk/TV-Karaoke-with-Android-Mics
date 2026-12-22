@@ -1,7 +1,7 @@
 use std::{env, path::PathBuf, process::Command};
 
 fn main() {
-    for path in ["../receiver.cpp", "../panel.h", "../core.h", "../../app/src/main/cpp/queue.h", "../../app/src/main/cpp/vocal.h", "../VERSION"] {
+    for path in ["../receiver.cpp", "../panel.h", "../core.h", "../voices.h", "../../app/src/main/cpp/queue.h", "../../app/src/main/cpp/vocal.h", "../VERSION"] {
         println!("cargo:rerun-if-changed={path}");
     }
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());

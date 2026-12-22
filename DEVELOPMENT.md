@@ -2,6 +2,12 @@
 
 Use the [current setup guide](README.md) for installation. Older entries describe specific revisions and hardware trials. They may mention superseded settings and tools.
 
+## 2026-12-22 · Silly voices replace the studio effects
+
+Luke wanted funny and cool effects, so Room, Hall, Echo and Double made way for Chipmunk, Monster, Robot, Alien, Megaphone, Stadium, Clone choir and Tipsy. The amount slider now starts at 100% and blends toward the plain voice.
+
+Pitch shifting reads recent audio faster or slower and jumps by whole pitch periods. `tools/vocal_test.cpp` measured synthetic notes arriving 4–9 ms late through the pitch-shifted voices. Monster and Stadium read about 17 ms because their ringing counts too, and Robot 10 ms. A 220 Hz tone through Chipmunk came out at 374 Hz. Every effect stayed within 3 dB of the plain voice, and four clone choirs used about 10% of one core in the test container. Clips were made from a generated singing voice. No real singer, phone or speaker was tested.
+
 ## 2026-12-22 · 0.9.0 combines vocals, joining and themes
 
 The desktop app is 0.9.0 and the LAN package is 0.8.0. The boss's tab bar covered the stage buttons once the mic filled 75% of the screen, so the mic now takes 75% of the space above that bar. Its artwork stops drawing while the mixer tab is open.

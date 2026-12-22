@@ -67,7 +67,7 @@ inline bool panel_command(ReceiverCore& core, const char* line) {
                  idx>=1 && idx<=int(kMaxChannels) && (arg=='u'||arg=='m'))
             core.set_channel_muted(idx-1,arg=='m');
         else if (std::sscanf(line,"e %d %d %d %c",&idx,&value,&amount,&extra)==3 &&
-                 idx>=1 && idx<=int(kMaxChannels) && value>=0 && value<kEffects && amount>=0 && amount<=100)
+                 idx>=1 && idx<=int(kMaxChannels) && value>=0 && value<kVoices && amount>=0 && amount<=100)
             core.set_channel_effect(idx-1,value,amount);
         // Sent by the LAN server only. Mixer clients cannot pass this command.
         else if (std::sscanf(line,"p %15s %d %15s %c",bridge,&value,phone,&extra)==3 &&

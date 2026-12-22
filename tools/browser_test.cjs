@@ -61,7 +61,7 @@ async function test() {
     assert.equal(url, link);
     await host.locator("#closeQr").click();
     // The boss sets an effect here, and it reaches the receiver.
-    await host.locator(".effect select").first().selectOption({label:"Hall"});
+    await host.locator(".effect select").first().selectOption({label:"Robot"});
     if (process.env.SHOTS) await boss.screenshot({path:process.env.SHOTS + "/mixer-tab.png"});
     assert.ok(await boss.evaluate(() => connected), "The mic stays on behind the mixer");
     // The themes also fit above the boss's tab bar.
