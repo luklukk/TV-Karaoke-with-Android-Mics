@@ -1,6 +1,7 @@
 #pragma once
 #include "../app/src/main/cpp/queue.h"
 #include "../app/src/main/cpp/vocal.h"
+#include "voices.h"
 #include <openssl/evp.h>
 #include <openssl/rand.h>
 #include <algorithm>
@@ -365,7 +366,7 @@ public:
     // Stays with the mixer strip when another singer takes the slot.
     void set_channel_effect(size_t idx, int effect, int amount) {
         if (idx >= kMaxChannels) return;
-        channels_[idx].vocal.effect.store(std::clamp(effect, 0, kEffects - 1));
+        channels_[idx].vocal.effect.store(std::clamp(effect, 0, kVoices - 1));
         channels_[idx].vocal.amount.store(std::clamp(amount, 0, 100));
     }
 

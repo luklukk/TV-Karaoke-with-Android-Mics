@@ -31,7 +31,7 @@ If you wipe the PC now and then, see [reinstall after a wipe](docs/linux.md#rein
 3. **Browser** — scan **Mic QR**, accept the certificate after checking it with the host, grant microphone access and keep the tab open. **Android** — install the [phone app](docs/android.md), tap **Find** or enter the displayed receiver IP, enter the room code and tap **Grab the Mic**. KaraFun's own remote QR is for song selection.
 4. Start with the amp low. Unmute one phone, check its meter, then unmute Master. Raise gain gradually. **Mute all** or **Esc** silences the vocal mix. Keep the hardware volume control within reach. A limiter cannot prevent acoustic feedback.
 
-   RoomMic evens out each voice and adds up to 12 dB, so set loudness with the mixer and leave **Mic boost** at 100% unless a phone is very quiet. Each mic has its own effect menu with Room, Hall, Echo and Double, and a slider for the amount.
+   RoomMic evens out each voice and adds up to 12 dB, so set loudness with the mixer and leave **Mic boost** at 100% unless a phone is very quiet. Each mic has its own effect menu with **Chipmunk**, **Monster**, **Robot**, **Alien**, **Megaphone**, **Stadium**, **Clone choir** and **Tipsy**. The slider blends the effect with the plain voice.
 
    Singers tap **Theme** on their mic page to pick one of seven animated mics.
 5. **End room** disconnects the singers and leaves the music playing. Closing the window also ends the room. Close Android capture with **Leave Stage**.

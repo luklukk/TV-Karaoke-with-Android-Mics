@@ -267,7 +267,7 @@ function strip(i) {
     if (!master && performance.now() >= effectHold) {
       effect.disabled = !active;
       if (document.activeElement !== effect || !active) effect.value = c?.effect || 0;
-      amount.value = c?.amount ?? 35;
+      amount.value = c?.amount ?? 100;
       amount.disabled = !active || !c.effect;
     }
     const db = active && c.peak ? 20 * Math.log10(c.peak / 32768) : -Infinity;

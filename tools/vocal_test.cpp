@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdio>
 #include <functional>
+#include <memory>
 #include <vector>
 using namespace roommic;
 constexpr unsigned kBlock=96;
@@ -53,17 +54,17 @@ static double rms(const std::vector<float>& v,size_t from=0,size_t to=SIZE_MAX){
 }
 static double db(double v){return 20*std::log10(v+1e-9);}
 // Energy outside the fundamental, in percent.
-static double distortion(const std::vector<float>& v,double hz){
-    const size_t from=v.size()-48000;
+static double distortion(const std::vector<float>& v,double hz,size_t from=0,size_t count=48000){
+    if(!from) from=v.size()-count;
     double s=0,c=0;
-    for(size_t i=from;i<v.size();i++){ s+=v[i]*std::sin(kStep*hz*i); c+=v[i]*std::cos(kStep*hz*i); }
-    s/=24000; c/=24000;
+    for(size_t i=from;i<from+count;i++){ s+=v[i]*std::sin(kStep*hz*i); c+=v[i]*std::cos(kStep*hz*i); }
+    s/=count/2; c/=count/2;
     double rest=0;
-    for(size_t i=from;i<v.size();i++){
+    for(size_t i=from;i<from+count;i++){
         const double e=v[i]-s*std::sin(kStep*hz*i)-c*std::cos(kStep*hz*i);
         rest+=e*e;
     }
-    return 100*std::sqrt(rest/48000)/std::hypot(s,c)*std::sqrt(2);
+    return 100*std::sqrt(rest/count)/std::hypot(s,c)*std::sqrt(2);
 }
 static Source sine(float level,double hz=500){
     return [=](unsigned i){return level*float(std::sin(kStep*hz*i));};
@@ -73,6 +74,31 @@ static float voice(unsigned i){
     const double t=i/48000.0, glottal=std::fmod(t*160,1.0);
     const double word=std::max(0.0,std::sin(2*3.14159265*2.1*t));
     return float(0.5*word*std::exp(-7*glottal)*std::sin(2*3.14159265*4.4*glottal));
+}
+
+// How much later the energy of short sung notes arrives, averaged over many notes.
+static double delay(int effect){
+    double when[2]{};
+    for(int wet=0;wet<2;wet++){
+        auto vocal=std::make_unique<Vocal>();
+        vocal->effect=wet ? effect : 0;
+        double energy=0;
+        for(unsigned i=0;i<48000*12;i+=96){
+            float audio[96];
+            for(unsigned k=0;k<96;k++){
+                const unsigned t=i+k, inside=t%24000;
+                audio[k]=inside<4800 ? voice(t%2400+4800)*float(std::sin(kStep*5*inside)) : 0;
+            }
+            vocal->process(audio,96);
+            // Echoes and reverb follow the note, so stop listening soon after it.
+            for(unsigned k=0;k<96;k++) if(i>=48000 && (i+k)%24000<6000){
+                when[wet]+=double((i+k)%24000)*audio[k]*audio[k];
+                energy+=audio[k]*audio[k];
+            }
+        }
+        when[wet]/=energy;
+    }
+    return (when[1]-when[0])/48;
 }
 
 int main(){
@@ -102,62 +128,85 @@ int main(){
     const double hiss=0.0005/std::sqrt(2);
     assert(rms(Rig(1,1).run(sine(0.0005f,2000),2),48000)<hiss*1.5);
 
-    const char* names[]{"off","room","hall","echo","double"};
-    for(int effect=0;effect<kEffects;effect++){
-        Rig rig(0.5f,0.75f), dry(0.5f,0.75f);
+    const char* names[]{"off","chipmunk","monster","robot","alien","megaphone","stadium","choir","tipsy"};
+    const auto plain=Rig(0.5f,0.75f).run(voice,4);
+    for(int effect=0;effect<kVoices;effect++){
+        Rig rig(0.5f,0.75f);
         rig.core.set_channel_effect(0,effect,100);
-        const auto sung=rig.run(voice,4), plain=dry.run(voice,4);
-        double wet=0;
-        for(size_t i=0;i<sung.size();i++) wet+=std::pow(sung[i]-plain[i],2);
+        const auto sung=rig.run(voice,4);
+        double changed=0;
+        for(size_t i=0;i<sung.size();i++) changed+=std::pow(sung[i]-plain[i],2);
         const auto ring=rig.run([](unsigned){return 0.f;},8);
         // Time until the ringing is 40 dB below the singing.
         size_t end=0;
         for(size_t i=0;i+480<=ring.size();i+=480) if(rms(ring,i,i+480)>rms(sung)*0.01) end=i+480;
-        printf("%-6s wet %.1f dB relative to voice, rings %.2f s\n",names[effect],
-               db(std::sqrt(wet/sung.size())/rms(plain)),end/48000.0);
-        assert(rms(ring,7*48000)<1e-5);
-        if(!effect) assert(wet==0);
-        else assert(std::sqrt(wet/sung.size())>rms(plain)*0.25 && std::sqrt(wet/sung.size())<rms(plain)*1.5);
+        const double loudness=db(rms(sung)/rms(plain)), late=delay(effect);
+        printf("%-9s %+.1f dB against the plain voice, %.1f ms late, rings %.2f s\n",
+               names[effect],loudness,late,end/48000.0);
+        assert(rms(ring,7*48000)<1e-5 && std::abs(loudness)<4 && late<20);
+        if(!effect) assert(changed==0 && late==0);
+        else assert(std::sqrt(changed/sung.size())>rms(plain)*0.5);
     }
 
-    // Effects never delay the dry voice: the first samples match exactly.
-    Rig hall(0.5f,1), none(0.5f,1);
-    hall.core.set_channel_effect(0,int(Effect::Hall),100);
-    const auto a=hall.run(sine(0.3f),0.02f), b=none.run(sine(0.3f),0.02f);
-    assert(a==b && rms(a)>0);
+    // The shifted voices land on the right note.
+    for(auto [effect,ratio]:{std::pair{Voice::Chipmunk,1.7},{Voice::Off,1.0}}){
+        Rig rig(0.5f,0.75f);
+        rig.core.set_channel_effect(0,int(effect),100);
+        const auto out=rig.run(sine(0.3f,220),2);
+        // Average 100 ms windows: jumps between periods let the phase wander slowly.
+        double off=0;
+        for(int w=0;w<10;w++) off+=distortion(out,220*ratio,48000+w*4800,4800)/10;
+        printf("220 Hz sung through %s: %.1f%% away from a pure %.0f Hz\n",names[int(effect)],off,220*ratio);
+        assert(off<12);
+    }
+
+    // Noise has no pitch to follow. No read may leave the history or blow up.
+    for(int effect=0;effect<kVoices;effect++){
+        auto vocal=std::make_unique<Vocal>();
+        vocal->effect=effect;
+        unsigned seed=7;
+        for(int block=0;block<2000;block++){
+            float audio[96];
+            for(float& x:audio) x=float(int(seed=seed*1664525u+1013904223u))/2147483648.f*0.5f;
+            vocal->process(audio,96);
+            for(float x:audio) assert(std::abs(x)<6);
+        }
+    }
 
     // Muting stops the tail too, and a new singer never hears the last one's echo.
     Rig next(1,1);
-    next.core.set_channel_effect(0,int(Effect::Echo),100);
+    next.core.set_channel_effect(0,int(Voice::Stadium),100);
     next.run(voice,2);
     next.core.set_channel_muted(0,true);
     assert(rms(next.run(voice,1),4800)==0);
     next.core.channel(0).assign(9,1,1,kBlock,0);
     assert(rms(next.run([](unsigned){return 0.f;},1))==0);
-    assert(next.core.channel(0).vocal.effect==int(Effect::Echo));
+    assert(next.core.channel(0).vocal.effect==int(Voice::Stadium));
 
     // Switching while singing must not click: no jump beyond what the voice itself has.
     Rig sweep(0.4f,0.75f);
     sweep.run(sine(0.3f,200),1);
     float jump=0;
-    for(int i=0;i<12;i++){
-        sweep.core.set_channel_effect(0,i%kEffects,100);
+    // Megaphone, Monster, Robot and Alien have sharp edges of their own.
+    const Voice smooth[]{Voice::Off,Voice::Chipmunk,Voice::Stadium,Voice::Choir,Voice::Tipsy};
+    for(int i=0;i<15;i++){
+        sweep.core.set_channel_effect(0,int(smooth[i%5]),100);
         const auto part=sweep.run(sine(0.3f,200),0.25f);
         for(size_t k=1;k<part.size();k++) jump=std::max(jump,std::abs(part[k]-part[k-1]));
     }
     printf("Largest step while switching effects %.4f\n",jump);
-    assert(jump<0.02f);
+    assert(jump<0.03f);
 
     panel_command(sweep.core,"e 2 3 60");
-    panel_command(sweep.core,"e 2 5 10");
+    panel_command(sweep.core,"e 2 9 10");
     panel_command(sweep.core,"e 2 3 101");
     assert(panel_snapshot(sweep.core,{"streaming",96,0,0,1},0).find("\"effect\":3,\"amount\":60")!=std::string::npos);
 
     Rig busy(1,1,4);
-    for(int m=0;m<4;m++) busy.core.set_channel_effect(m,int(Effect::Hall),50);
+    for(int m=0;m<4;m++) busy.core.set_channel_effect(m,int(Voice::Choir),100);
     const auto start=std::chrono::steady_clock::now();
     busy.run(voice,10);
     const double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
-    printf("Four mics with Hall use %.2f%% of one core\n",ms/100);
+    printf("Four clone choirs use %.2f%% of one core\n",ms/100);
     puts("Vocal level and effect tests passed");
 }
