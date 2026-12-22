@@ -22,6 +22,8 @@ To open it at every sign-in, run this once as the signed-in account.
 mkdir -p ~/.config/autostart && cp /usr/share/applications/roommic.desktop ~/.config/autostart/
 ```
 
+To upgrade later, press **Updates** in the RoomMic window.
+
 If you wipe the PC now and then, see [reinstall after a wipe](docs/linux.md#reinstall-after-a-wipe).
 
 ## Start a room

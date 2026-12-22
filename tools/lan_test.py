@@ -124,16 +124,22 @@ try:
     instance = {"X-RoomMic-Instance": info["instance"]}
     send("/service/restart", status=404, **instance)
     send("/service/check", status=409)
-    with patch("manage.latest", side_effect=OSError("offline")):
+    with patch("manage.newest", side_effect=OSError("offline")):
         send("/service/check", status=502, **instance)
-    with patch("manage.latest", return_value="80.0.0") as latest:
+    with patch("manage.newest", return_value="80.0.0") as newest:
         for _ in range(2):
             result = json.loads(send("/service/check", **instance).read())
             assert result == {"available": True, "latest": "80.0.0"}
-        assert latest.call_count == 1
+        assert newest.call_count == 1
     server.next_check = 0
-    with patch("manage.latest", return_value=info["version"]):
+    with patch("manage.newest", return_value=info["version"]):
         assert not json.loads(send("/service/check", **instance).read())["available"]
+    # The background service must never be offered an unsigned pre-release.
+    server.next_check = 0
+    with patch.object(LanMixer, "managed", True), patch("manage.latest", return_value="80.0.0"), patch(
+        "manage.newest", side_effect=AssertionError
+    ):
+        assert json.loads(send("/service/check", **instance).read())["latest"] == "80.0.0"
     assert server.room is room and not room.ended
     send("/stream", status=403, **{"X-RoomMic": "bad"})
     send("/stream", status=403, Origin="https://example.invalid")

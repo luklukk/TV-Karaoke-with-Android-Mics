@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use tauri::{ipc::Channel, Manager, State, WebviewWindow};
 
 const KARAFUN: &str = "https://www.karafun.com/web/";
+const RELEASES: &str = "https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases";
 
 /// The window is one host of a LAN room. It joins the background service when
 /// that runs, otherwise it starts its own server and keeps it until it closes.
@@ -181,9 +182,37 @@ async fn outputs() -> Result<Value, String> {
 }
 
 #[tauri::command]
+async fn newest() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let result = resources("newest").and_then(|mut c| c.output());
+        let found = result.ok().filter(|r| r.status.success())
+            .and_then(|r| serde_json::from_slice::<Value>(&r.stdout).ok());
+        json!({"version":env!("CARGO_PKG_VERSION"),"found":found})
+    }).await.map_err(|e| e.to_string())
+}
+
+/// The page of one release, or the list when no version is known.
+fn release_page(version: Option<&str>) -> Option<String> {
+    let Some(version) = version else { return Some(RELEASES.into()) };
+    let parts: Vec<_> = version.split('.').collect();
+    let valid = parts.len() == 3 && parts.iter()
+        .all(|p| (1..=5).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit()));
+    valid.then(|| format!("{RELEASES}/tag/roommic-v{version}"))
+}
+
+#[tauri::command]
+fn release(version: Option<String>) -> Result<(), String> {
+    browse(&release_page(version.as_deref()).ok_or("Invalid release version")?)
+}
+
+#[tauri::command]
 fn karafun() -> Result<(), String> {
-    // A fixed address. The page cannot ask the desktop to open anything else.
-    let mut child = Command::new("xdg-open").arg(KARAFUN)
+    browse(KARAFUN)
+}
+
+fn browse(address: &str) -> Result<(), String> {
+    // Only fixed sites. The page cannot ask the desktop to open anything else.
+    let mut child = Command::new("xdg-open").arg(address)
         .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
         .spawn().map_err(|e| format!("Could not open a browser: {e}"))?;
     std::thread::spawn(move || child.wait());
@@ -193,7 +222,7 @@ fn karafun() -> Result<(), String> {
 fn desktop() {
     tauri::Builder::default()
         .manage(Engine::default())
-        .invoke_handler(tauri::generate_handler![start, control, fullscreen, outputs, karafun])
+        .invoke_handler(tauri::generate_handler![start, control, fullscreen, outputs, karafun, newest, release])
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 window.state::<Engine>().close();
@@ -205,6 +234,16 @@ fn desktop() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn release_pages_only() {
+        let page = super::release_page;
+        assert_eq!(page(None).unwrap(), super::RELEASES);
+        assert_eq!(page(Some("0.9.1")).unwrap(), format!("{}/tag/roommic-v0.9.1", super::RELEASES));
+        for version in ["", "0.9", "0.9.1.2", "0.9.x", "0.9.1/../..", "0..1", "1.2.345678", "-1.0.0"] {
+            assert!(page(Some(version)).is_none());
+        }
+    }
+
     #[test]
     fn mixer_commands_only() {
         for command in ["q","m","u","heartbeat","j 0","j 1","v 100","c 1 m","c 4 150","t 2","e 1 0 0","e 4 8 100"] {

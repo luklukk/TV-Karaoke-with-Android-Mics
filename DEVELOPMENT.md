@@ -2,6 +2,12 @@
 
 Use the [current setup guide](README.md) for installation. Older entries describe specific revisions and hardware trials. They may mention superseded settings and tools.
 
+## 2026-12-22 · 0.9.1 adds an update button
+
+The desktop window has an **Updates** button that looks up the newest `roommic-v` release with a `.deb` and opens its page. It includes unsigned pre-releases, because GitHub's own "latest" still points to 0.7.1. It contacts GitHub only when pressed and installs nothing. The boss's mixer uses the same lookup, except on the background service, which can install only signed stable releases. The signed updater is unchanged.
+
+The desktop app is 0.9.1 and the LAN package is 0.8.1. Both include the new voices below.
+
 ## 2026-12-22 · Silly voices replace the studio effects
 
 Luke wanted funny and cool effects, so Room, Hall, Echo and Double made way for Chipmunk, Monster, Robot, Alien, Megaphone, Stadium, Clone choir and Tipsy. The amount slider now starts at 100% and blends toward the plain voice.

@@ -14,6 +14,16 @@ elif mode in ("lan", "cli"):
     import lan
 
     lan.main()
+elif mode == "newest":
+    import json
+    import manage
+
+    try:
+        newest = manage.newest()
+        newer = bool(newest) and manage.number(newest) > manage.number(manage.version(manage.BASE))
+        print(json.dumps({"latest": newest, "available": newer}))
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        sys.exit(f"Update check failed: {error}")
 elif mode == "outputs":
     import routes
 

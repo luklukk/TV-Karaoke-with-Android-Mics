@@ -27,6 +27,12 @@ The desktop app runs its own LAN server on TCP 41749, so guest QR codes work wit
 
 If the optional service below is running for the same account, the window joins that room instead. Closing the window then leaves the room running. Esc mutes when the window has focus and F11 toggles fullscreen.
 
+## Updates
+
+Press **Updates** in the desktop window to look for a newer release. If there is one, **Get RoomMic** opens its page on GitHub, which has the install command. Reopen RoomMic afterwards. Settings and the certificate stay in place.
+
+The button includes pre-releases, which are not signed. RoomMic contacts GitHub only when you press it. The [background service](#optional-user-service) has its own updater, which accepts only signed stable releases.
+
 ## Settings
 
 Defaults suit most setups. To change them, create `~/.config/roommic-lan/settings.json` as the account that runs RoomMic. Include only the settings you want to change, then reopen RoomMic. Command-line flags take precedence.

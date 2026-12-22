@@ -74,6 +74,16 @@ with TemporaryDirectory() as tmp:
     manage.BASE = base
     manage.download = download
     assert manage.latest() == "80.0.0"
+    # The update button shows unsigned pre-releases. Automatic updates never do.
+    def listed(version, **extra):
+        package = [{"name": f"roommic_{version}_amd64.deb"}]
+        return {"tag_name": "roommic-v" + version, "assets": package,
+                "draft": False, "prerelease": True, **extra}
+
+    feed += [listed("80.0.9"), listed("80.0.10"), listed("81.0.0", draft=True),
+             listed("82.0.0", assets=[]), listed("83.0.0", tag_name="lan-v83.0.0")]
+    assert manage.newest() == "80.0.10"
+    assert manage.latest() == "80.0.0"
     # Exercise actual signature verification and executable staging without
     # changing which release runs on the CI service.
     folder = root / "stage"
