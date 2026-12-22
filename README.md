@@ -4,6 +4,8 @@ Use phones as wireless karaoke microphones on a private Wi-Fi network. A Linux r
 
 **For a shared media PC**, run RoomMic in Docker and play KaraFun in Chromium on that same PC. PipeWire mixes the vocals and backing track through one output. Send video to the TV over HDMI and choose the analog jack or USB DAC feeding your amplifier for audio. A shared output keeps both sources on one playback route. The microphone still has capture, network and buffering delay.
 
+See the [development handoff](docs/handoff/README.md) for the latest verification status and hardware test checklist.
+
 ## Start a room
 
 Use a Linux host with Docker Compose v2, PipeWire and a real playback device. Sign in as the user who will run Chromium. End any active room first. For migration, keep the old Docker container in place until the launcher copies its identity. Stop any conflicting native service.
