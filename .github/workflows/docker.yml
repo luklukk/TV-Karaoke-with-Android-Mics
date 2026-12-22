@@ -11,6 +11,7 @@ on:
       - 'tools/jitter_test.cpp'
       - 'tools/docker_test.py'
       - 'tools/docker_config_test.py'
+      - 'tools/compose_extends_test.py'
       - 'tools/room_lifecycle_test.py'
       - 'tools/docker_udp_test.py'
       - '.github/workflows/docker.yml'
@@ -26,6 +27,7 @@ jobs:
           persist-credentials: false
       - name: Build and test ALSA playback
         run: |
+          python3 tools/compose_extends_test.py
           export AUDIO_GID=29 ROOMMIC_IP=192.168.88.1
           for file in linux/docker/compose*.yaml; do
             test "$(docker compose -f "$file" config --services)" = receiver
@@ -89,6 +91,7 @@ jobs:
           path: |
             build/portable/roommic-amd64.tar.gz
             build/portable/compose.yaml
+            build/portable/compose.base.yaml
             build/portable/compose.alsa.yaml
             build/portable/roommic
             build/portable/README.md
