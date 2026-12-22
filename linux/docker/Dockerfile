@@ -11,8 +11,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 libasou
     && rm -rf /var/lib/apt/lists/* \
     && echo 'roommic:x:10001:' >> /etc/group \
     && echo 'roommic:x:10001:10001:RoomMic:/etc/roommic/data:/usr/sbin/nologin' >> /etc/passwd \
-    && mkdir -p /run/roommic /etc/roommic/config \
-    && install -d -m 700 -o 10001 -g 10001 /etc/roommic/data
+    && mkdir -p /run/roommic \
+    && install -d -m 700 -o 10001 -g 10001 /etc/roommic/config /etc/roommic/data
 WORKDIR /opt/roommic
 COPY --from=build /roommic-linux /roommic-alsa ./
 COPY linux/docker/routes.py ./

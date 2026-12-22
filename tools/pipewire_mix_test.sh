@@ -31,7 +31,6 @@ sleep 1
 pactl set-default-sink roommic_test
 # Simulate the previous named-volume receiver, including its exited init job.
 sudo install -d -o "$(id -u)" -g "$(id -g)" -m 700 /etc/roommic/{config,data}
-printf '%s\n' '{"target":10,"master":21}' > /etc/roommic/config/roommic.json
 cat > "$XDG_RUNTIME_DIR/old.yaml" <<'OLD'
 name: roommic
 services:
@@ -59,12 +58,20 @@ legacy exec -T receiver cat /state/.local/state/roommic-lan/token > "$XDG_RUNTIM
 linux/docker/roommic up --no-build >/dev/null
 cmp "$XDG_RUNTIME_DIR/token" /etc/roommic/data/token
 test "$(docker ps -a --filter label=com.docker.compose.project=roommic --format '{{.Names}}')" = roommic-receiver-1
-compose exec -T receiver test ! -w /etc/roommic/config
+python3 - <<'PYCONFIG'
+import json
+from pathlib import Path
+config = Path("/etc/roommic/config/roommic.json")
+assert json.loads(config.read_text()) == dict(bind="", sink="", quantum=128, target=12, master=25)
+PYCONFIG
+printf '%s\n' '{"target":10,"master":21}' > /etc/roommic/config/roommic.json
+cp /etc/roommic/config/roommic.json "$XDG_RUNTIME_DIR/custom.json"
 test "$(compose exec -T receiver id -u)" = "$(id -u)"
 cp /etc/roommic/data/link "$XDG_RUNTIME_DIR/link"
 linux/docker/roommic up --no-build >/dev/null
 cmp "$XDG_RUNTIME_DIR/link" /etc/roommic/data/link
-echo "Single unprivileged receiver, read-only config, identity migration and recreation passed"
+cmp "$XDG_RUNTIME_DIR/custom.json" /etc/roommic/config/roommic.json
+echo "Single unprivileged receiver, generated defaults, custom settings, identity migration and recreation passed"
 test -z "$(compose exec -T receiver ls /dev | grep '^snd$' || true)"
 linux/docker/roommic audio
 linux/docker/roommic link | /usr/bin/python3 tools/pipewire_mix_test.py

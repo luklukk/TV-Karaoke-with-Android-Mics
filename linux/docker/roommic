@@ -43,6 +43,10 @@ case "${1:-}" in
                 exit 1
             fi
         done
+        if [ ! -f "$ROOMMIC_CONFIG_DIR/roommic.json" ] && [ ! -w "$ROOMMIC_CONFIG_DIR" ]; then
+            echo "The receiver needs write access to create $ROOMMIC_CONFIG_DIR/roommic.json." >&2
+            exit 1
+        fi
         if [ "$ROOMMIC_CONFIG_DIR" -ef "$ROOMMIC_DATA_DIR" ] ||
            [ "$(stat -Lc %u "$ROOMMIC_DATA_DIR")" != "$ROOMMIC_UID" ] ||
            [ ! -w "$ROOMMIC_DATA_DIR" ]; then

@@ -27,7 +27,6 @@ services:
       - type: bind
         source: ${ROOMMIC_CONFIG_DIR:-/etc/roommic/config}
         target: /etc/roommic/config
-        read_only: true
         bind:
           create_host_path: false
       - type: bind

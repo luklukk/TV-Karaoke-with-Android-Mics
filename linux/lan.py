@@ -515,7 +515,7 @@ def docker_defaults(path=Path("/etc/roommic/config/roommic.json")):
     """The mounted file provides defaults. Environment and explicit CLI flags win."""
     options = {
         "bind": ("ROOMMIC_IP", ""),
-        "sink": ("ROOMMIC_SINK", "hw:0,0" if AUDIO_BACKEND == "alsa" else ""),
+        "sink": ("ROOMMIC_SINK", ""),
         "quantum": ("ROOMMIC_PERIOD", 128),
         "target": ("ROOMMIC_TARGET", 12),
         "master": ("ROOMMIC_MASTER", 25),
@@ -523,7 +523,17 @@ def docker_defaults(path=Path("/etc/roommic/config/roommic.json")):
     try:
         settings = json.loads(path.read_text())
     except FileNotFoundError:
-        settings = {}
+        # Publish a complete file without replacing any concurrent user edit.
+        defaults = {key: default for key, (_, default) in options.items()}
+        with tempfile.NamedTemporaryFile("w", dir=path.parent) as draft:
+            json.dump(defaults, draft, indent=2)
+            draft.write("\n")
+            draft.flush()
+            try:
+                os.link(draft.name, path)
+            except FileExistsError:
+                pass
+        settings = json.loads(path.read_text())
     if not isinstance(settings, dict) or settings.keys() - options.keys():
         raise ValueError("Expected an object with only " + ", ".join(options))
     result = {}
@@ -536,6 +546,8 @@ def docker_defaults(path=Path("/etc/roommic/config/roommic.json")):
         elif not isinstance(value, str):
             raise ValueError(f"{name} must be a string")
         result[name] = value
+    if AUDIO_BACKEND == "alsa" and not result["sink"]:
+        result["sink"] = "hw:0,0"
     if result["quantum"] not in (64, 96, 128, 256, 512):
         raise ValueError("Choose a quantum of 64, 96, 128, 256 or 512 frames")
     if not 2 <= result["target"] <= 80 or not 1 <= result["master"] <= 100:

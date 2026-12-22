@@ -10,6 +10,7 @@ on:
       - 'tools/pipewire_routes_test.py'
       - 'tools/jitter_test.cpp'
       - 'tools/docker_test.py'
+      - 'tools/docker_config_test.py'
       - 'tools/room_lifecycle_test.py'
       - 'tools/docker_udp_test.py'
       - '.github/workflows/docker.yml'
@@ -34,6 +35,7 @@ jobs:
           g++ -std=c++20 -O2 tools/panel_fixture.cpp -lcrypto -o .tools/panel-fixture
           python3 tools/room_lifecycle_test.py
           python3 tools/pipewire_routes_test.py
+          python3 tools/docker_config_test.py
           linux/docker/roommic build
           docker build -t roommic-build --target build -f linux/docker/Dockerfile .
           docker run --rm -v "$PWD/tools:/src/tools:ro" roommic-build sh -ec '
@@ -44,9 +46,10 @@ jobs:
           '
       - name: Test container with virtual ALSA output and private bridge
         run: |
-          mkdir -m 700 .tools/alsa-data
+          mkdir -m 700 .tools/alsa-data .tools/alsa-config
           docker run -d --user "$(id -u):$(id -g)" -e ROOMMIC_AUDIO=alsa --name test --read-only --tmpfs /tmp --init --cap-drop ALL \
             --security-opt no-new-privileges --restart unless-stopped \
+            -v "$PWD/.tools/alsa-config:/etc/roommic/config" \
             -v "$PWD/.tools/alsa-data:/etc/roommic/data" -v "$PWD/tools/docker_test.py:/test.py:ro" roommic:local --sink null
           trap 'docker logs test; docker rm -f test' EXIT
           for i in {1..30}; do
@@ -69,7 +72,7 @@ jobs:
       - name: Save tested amd64 image
         run: |
           mkdir -p build/portable
-          cp linux/docker/{roommic,roommic.example.json,README.md} build/portable/
+          cp linux/docker/{roommic,README.md} build/portable/
           # The download uses the tested image without a source checkout.
           for file in linux/docker/compose*.yaml; do
             sed '/^    build:$/,$d' "$file" > "build/portable/${file##*/}"
@@ -88,5 +91,4 @@ jobs:
             build/portable/compose.alsa.yaml
             build/portable/roommic
             build/portable/README.md
-            build/portable/roommic.example.json
           retention-days: 14
