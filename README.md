@@ -25,11 +25,11 @@ linux/docker/roommic up
 linux/docker/roommic audio
 ```
 
-If the only sink is **Dummy Output**, follow the [host audio checklist](linux/docker/README.md) first. On a host with multiple addresses, set `ROOMMIC_IP` to the desired private IPv4 address before running the launcher.
+If the only sink is **Dummy Output**, follow the [host audio checklist](linux/docker/README.md) first. Docker uses [bridge networking](linux/docker/README.md#bridge-networking). The launcher publishes TCP 41749 and UDP 41747–41748 on the host LAN address. Set `ROOMMIC_IP` explicitly on multi-interface hosts or when using Compose directly.
 
 1. Compare the certificate fingerprint with the terminal and open the full **private host link**. Keep it to yourself. Choose **Start room**. Master starts muted.
 2. Play a song quietly in Chromium on the receiver. Choose **Check outputs** and confirm the browser and RoomMic share your intended device. The KaraFun link opens on the device where you click it.
-3. **Android** — install the [phone app](docs/android.md), tap **Find**, enter the room code and tap **Grab the Mic**. Wait for a receiver reply. **Browser** — scan **Mic QR**, verify the host, grant microphone access and keep the tab open. The QR opens a web microphone. Use KaraFun's own remote QR for song selection.
+3. **Android** — install the [phone app](docs/android.md), enter the displayed receiver IP and room code (broadcast **Find** may miss Docker receivers) and tap **Grab the Mic**. Wait for a receiver reply. **Browser** — scan **Mic QR**, verify the host, grant microphone access and keep the tab open. The QR opens a web microphone. Use KaraFun's own remote QR for song selection.
 4. Start with the amp low. Unmute one phone, check its meter, then unmute Master. Raise gain gradually. **Mute all** or **Esc** in the mixer silences the vocal mix. Keep the hardware volume control within reach. A limiter cannot prevent acoustic feedback.
 5. **End room** stops playback, disconnects guests and releases the audio stream. Close Android capture with **Leave Stage**. Closing the last host tab mutes the Docker mix on disconnect and ends the room after a ten-second grace period. The launcher stays available. Use `linux/docker/roommic down` or `sh roommic down` to stop it.
 

@@ -2,6 +2,10 @@
 
 Use the [current setup guide](README.md) for installation. Older entries describe specific revisions and hardware trials. They may mention superseded settings and tools.
 
+## 2026-12-22 · Docker bridge networking
+
+Both backends use the Compose project bridge. The host launcher selects a LAN IPv4 before creating the receiver. The server uses that address for its certificate, browser origin, room display and discovery replies. Socket listeners, internal guest microphone forwarding and readiness checks use the container address. Broadcast discovery may not cross this boundary. Manual IP entry and the web guest QR remain available. Tests cover port bindings and synthetic playback. No physical latency measurement was taken.
+
 ## 2026-12-22 · Single Docker receiver
 
 Moved the build into both Compose definitions under `linux/docker/` and removed the root wrapper. Both use the same multi-stage Debian slim Dockerfile. One receiver runs under the host audio UID without a root initialization job. Dedicated bind mounts replace the named identity volume. The helper can import the previous identity from an existing container.

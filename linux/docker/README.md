@@ -31,6 +31,22 @@ sudo install -d -m 700 -o "$(id -u)" -g "$(id -g)" /etc/roommic/config /etc/room
 
 For different host paths, export `ROOMMIC_CONFIG_DIR` and `ROOMMIC_DATA_DIR` as absolute paths before launch and prepare those directories with the same ownership. Container paths stay fixed. Both directories must be separate. The root filesystem remains read-only and temporary files use tmpfs.
 
+## Bridge networking
+
+Both Compose variants run on a project bridge. The receiver listens on its internal IPv4 address. Docker publishes these ports only on the selected host LAN IPv4 address.
+
+| Port | Use |
+| --- | --- |
+| TCP 41749 | HTTPS mixer, guest page and secure microphone WebSocket |
+| UDP 41748 | Android microphone audio and receipts |
+| UDP 41747 | Direct RoomMic discovery probes |
+
+Use a trusted private LAN. Keep the three ports off the internet. Do not forward them on the router. PipeWire uses the local socket mount independently of networking.
+
+The helper selects the address before creating the container. Set `export ROOMMIC_IP=192.168.1.25` with the host's actual LAN address to pin it. Otherwise the helper reads `bind` from the mounted JSON with host Python 3 and falls back to the default interface using the Linux `ip` command. Set `ROOMMIC_IP` explicitly on a host without these tools, with multiple interfaces, or with a VPN. After a DHCP address change, recreate the container with the new address and recheck the link and certificate.
+
+For direct Compose, set `ROOMMIC_IP` in the shell or in a local `.env` beside the Compose file. Docker needs it before the app reads the config. Use the host LAN address shown in the mixer for Android. Broadcast **Find** may not reach the bridge. If it misses, type the displayed IP and six-character code. Browser singers can scan **Mic QR**. Neither path needs the container address.
+
 ## Upgrade from the old volume
 
 End the room and **leave the previous receiver container in place** until the first launch with the new helper. Running or stopped containers both work. With an empty data directory and an old receiver using `roommic_identity`, the helper copies the token, certificate and key to the bind mount. It removes the retired, exited initialization container and keeps the original volume as a backup. Verify the printed link and fingerprint. A changed IP or expiring certificate can change the fingerprint.
@@ -56,6 +72,7 @@ sh roommic audio
 **Direct Compose from source** is also supported after preparing the directories and any migration. Run these commands from the repository root.
 
 ```sh
+export ROOMMIC_IP=192.168.1.25   # replace with this host’s LAN IPv4
 export ROOMMIC_UID="$(id -u)" ROOMMIC_GID="$(id -g)"
 export ROOMMIC_SOCKET="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pipewire-0"
 export ROOMMIC_REVISION="$(git rev-parse HEAD)"
@@ -63,7 +80,7 @@ docker compose -f linux/docker/compose.yaml up -d --build
 docker compose -f linux/docker/compose.yaml exec -T receiver cat /etc/roommic/data/link
 ```
 
-The project is `roommic` and its only service is `receiver`. For manual Compose in the download, first run `docker load -i roommic-amd64.tar.gz`, export the same user, group and socket variables and run `docker compose up -d --no-build` in the download directory. If the host replaces its PipeWire socket, rerun the helper with `up --no-build` to recreate the mount. Keep socket permissions private.
+The project is `roommic` and its only service is `receiver`. For manual Compose in the download, first run `docker load -i roommic-amd64.tar.gz`, export the same IP, user, group and socket variables and run `docker compose up -d --no-build` in the download directory. If the host replaces its PipeWire socket, rerun the helper with `up --no-build` to recreate the mount. Keep socket permissions private.
 
 ## First boot and settings
 
@@ -81,13 +98,13 @@ When `/etc/roommic/config/roommic.json` is absent, the receiver creates it befor
 
 | Setting | Meaning | Environment override |
 | --- | --- | --- |
-| `bind` | Empty selects a private IPv4 address automatically. Set a specific address on multi-interface hosts. | `ROOMMIC_IP` |
+| `bind` | Host LAN IPv4 for the helper. Empty selects the default interface. Direct Compose requires the environment override. | `ROOMMIC_IP` |
 | `sink` | Empty follows the PipeWire default or selects `hw:0,0` in direct mode. Choose a PipeWire node name from `roommic audio` for a fixed output. | `ROOMMIC_SINK` |
 | `quantum` | Requested frames per callback or ALSA period. Choose 64, 96, 128, 256 or 512. | `ROOMMIC_PERIOD` |
 | `target` | Initial microphone queue in ms, 2–80. | `ROOMMIC_TARGET` |
 | `master` | Initial microphone mix volume in percent, 1–100. Rooms always start muted. | `ROOMMIC_MASTER` |
 
-Restart the receiver after edits. Environment overrides take precedence and never get saved into the file. Recreate the container to change environment variables. In-room changes last for the session.
+Restart the receiver after audio setting edits. Rerun the launcher after changing the host address. Environment overrides take precedence and never get saved into the file. Recreate the container to change environment variables. In-room changes last for the session.
 
 ## Test music and microphones
 
