@@ -230,7 +230,9 @@ class RemotePanel(Panel):
                     import manage
 
                     try:
-                        newest = manage.latest()
+                        # The service can install only signed stable releases. Anyone
+                        # else installs the package by hand, so show the newest one.
+                        newest = manage.latest() if server.managed else manage.newest()
                         server.result = {
                             "latest": newest,
                             "available": bool(

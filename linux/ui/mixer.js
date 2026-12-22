@@ -89,15 +89,45 @@ $("#checkRoutes").onclick = checkRoutes;
 serviceButton.onclick = () => {
   servicePanel.hidden = !servicePanel.hidden;
   serviceButton.setAttribute("aria-expanded", String(!servicePanel.hidden));
+  if (native && !servicePanel.hidden) checkDesktop();
 };
 
+// The desktop app finds the newest release and opens its page in the browser.
+async function checkDesktop() {
+  const result = $("#checkResult"), release = $("#release");
+  if (checkUpdate.disabled) return;
+  checkUpdate.disabled = true;
+  release.hidden = true;
+  result.textContent = "Checking GitHub for a newer release…";
+  let version, found;
+  try {
+    ({version, found} = await native.invoke("newest"));
+    $("#version").textContent = "RoomMic " + version;
+  } catch { /* Shown below as a failed check. */ }
+  const latest = found?.latest;
+  result.textContent = !found ? "Could not reach GitHub. Check the internet connection and try again." :
+    found.available ? "Version " + latest + " is available. Install it from its release page, then reopen RoomMic." :
+    "You have the newest version.";
+  release.textContent = found?.available ? "Get RoomMic " + latest + " ↗" :
+    latest ? "View RoomMic " + latest + " on GitHub ↗" : "View releases on GitHub ↗";
+  release.classList.toggle("update", Boolean(found?.available));
+  release.onclick = e => {
+    e.preventDefault();
+    native.invoke("release", {version:latest || null}).catch(error => {
+      result.textContent = String(error);
+    });
+  };
+  release.hidden = checkUpdate.disabled = false;
+}
+
 checkUpdate.onclick = async () => {
+  if (native) return checkDesktop();
   const current = service;
   const result = $("#checkResult");
   const release = $("#release");
   checkUpdate.disabled = true;
   release.hidden = true;
-  result.textContent = "Checking GitHub for stable releases…";
+  result.textContent = current.managed ? "Checking GitHub for stable releases…" : "Checking GitHub for a newer release…";
   try {
     const data = await serviceRequest("check", {"X-RoomMic-Instance": current.instance});
     if (current !== service) return;
@@ -107,7 +137,8 @@ checkUpdate.onclick = async () => {
       release.href = "https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/tag/" + current.channel + data.latest;
       release.hidden = false;
     } else {
-      result.textContent = data.latest ? "Up to date. No newer stable release found." : "No eligible stable releases found.";
+      result.textContent = !data.latest ? "No eligible releases found." :
+        current.managed ? "Up to date. No newer stable release found." : "Up to date. No newer release found.";
     }
   } catch (e) {
     if (current !== service) return;
@@ -479,6 +510,11 @@ target.onchange = () => {
 if (native) {
   // The webview has no tabs. Open KaraFun in the desktop's own browser.
   $("#karafun").textContent = "Open KaraFun ↗";
+  $("#serviceKind").textContent = "Desktop app";
+  $("#version").textContent = "RoomMic";
+  $("#release").href = "https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases";
+  serviceButton.textContent = "Updates";
+  serviceButton.hidden = false;
   $("#karafun").onclick = e => {
     e.preventDefault();
     native.invoke("karafun").catch(error => {

@@ -86,6 +86,8 @@ p,#stats {line-height:1.7;margin-top:10px}
 #restart,#confirmButton {border-color:#8f484a;color:var(--red);background:#392027}
 #checkResult:empty {display:none}
 #release {color:var(--mint);font-size:14px}
+#release:not([hidden]) {display:inline-block;margin-top:10px}
+#release.update {padding:10px 16px;border-radius:9px;background:var(--mint);color:#0d121a;font-size:16px;font-weight:600;text-decoration:none}
 dialog {width:min(440px,92vw);background:#151e2a;color:inherit;border-color:#3d495a;padding:26px}
 dialog::backdrop {background:#050911cf}
 dialog .serviceRow {margin-top:22px;justify-content:flex-end}

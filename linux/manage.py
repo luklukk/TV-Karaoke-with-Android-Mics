@@ -98,6 +98,27 @@ def latest():
     return max(versions, key=number, default=None)
 
 
+def newest():
+    """Return the newest published version with a Debian package, pre-releases included.
+
+    This only tells people which release page to open. Automatic updates use
+    latest(), which accepts nothing but signed stable releases.
+    """
+    releases = json.loads(
+        download(f"https://api.github.com/repos/{REPO}/releases?per_page=50", 4_000_000)
+    )
+    package = "roommic" if BUNDLED else "roommic-lan"
+    versions = []
+    for release in releases:
+        tag = release["tag_name"]
+        if release["draft"] or not re.fullmatch(PREFIX + VERSION, tag):
+            continue
+        candidate = tag[len(PREFIX) :]
+        if f"{package}_{candidate}_amd64.deb" in {a["name"] for a in release["assets"]}:
+            versions.append(candidate)
+    return max(versions, key=number, default=None)
+
+
 def unpack(archive, signature, folder, expected):
     public_key = KEY
     if BUNDLED:
