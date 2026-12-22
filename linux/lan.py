@@ -3,6 +3,7 @@
 
 import argparse
 import hashlib
+import hmac
 from http.server import ThreadingHTTPServer
 from ipaddress import IPv4Address, IPv4Network
 import json
@@ -19,6 +20,7 @@ import time
 
 from web import Panel, ENGINE
 import mic_bridge
+from roles import Roles
 import routes
 
 AUDIO_PORT = 41748
@@ -189,8 +191,25 @@ class RemotePanel(Panel):
             return mic_bridge.serve_mic_websocket(self, self.server, AUDIO_PORT)
         return super().do_GET()
 
+    def authorized(self):
+        return self.server.roles.is_boss(self.headers.get("X-RoomMic", ""))
+
+    def join(self):
+        length = self.headers.get("Content-Length", "")
+        if not length.isascii() or not length.isdigit() or int(length) > 256:
+            return self.send_error(400)
+        try:
+            data = json.loads(self.rfile.read(int(length)))
+            code, known = data.get("code"), data.get("token")
+        except (ValueError, AttributeError):
+            return self.send_error(400)
+        token, error = self.server.admit(self.client_address[0], code, known)
+        if error:
+            return self.send_error(error[0])
+        self.reply({"token": token, "boss": self.server.roles.is_boss(token)})
+
     def service_request(self):
-        # Panel.do_POST has already checked the host, origin and private link.
+        # Panel.do_POST has already checked the host, origin and boss.
         server = self.server
         if self.path == "/service/status":
             return self.reply(server.status())
@@ -234,6 +253,9 @@ class RemotePanel(Panel):
             if server.stopping:
                 return self.send_error(409)
             server.stopping = True
+            import daemon_state
+
+            daemon_state.save(daemon_state.STATE / "boss", server.roles.boss or "")
             if server.room:
                 server.room.write("m")
         # The packaged unit has Restart=always. Exit gracefully after the
@@ -258,9 +280,10 @@ class RemotePanel(Panel):
     def share(self):
         server = self.server
         session = secrets.token_hex(16)
+        token = self.headers["X-RoomMic"]
         try:
             room = server.start_room(
-                allow_start=self.headers.get("X-RoomMic-Start") == "1"
+                allow_start=self.headers.get("X-RoomMic-Start") == "1", boss=token
             )
             if room is None:
                 return self.send_error(409, "No active room")
@@ -273,6 +296,7 @@ class RemotePanel(Panel):
             ):
                 return self.send_error(503)
             room.clients.add(session)
+        server.roles.connect(token, session)
         try:
             self.headers_for("application/x-ndjson")
             self.wfile.write(json.dumps({"session": session}).encode() + b"\n" + room.info)
@@ -280,6 +304,9 @@ class RemotePanel(Panel):
             while True:
                 if server.stopping:
                     self.wfile.write(b'{"restarting":true}\n')
+                    break
+                if not server.roles.is_boss(token):
+                    self.wfile.write(b'{"error":"Someone else is the boss now."}\n')
                     break
                 with room.changed:
                     if not room.changed.wait_for(
@@ -293,6 +320,7 @@ class RemotePanel(Panel):
         except OSError:
             pass
         finally:
+            server.roles.disconnect(token, session)
             room.detach(session)
 
 
@@ -361,7 +389,10 @@ class LanMixer(ThreadingHTTPServer):
     def __init__(self, host, port, command, context, discovery_port=DISCOVERY_PORT, on_demand=False):
         self.context = context
         self.command = command
-        self.key = secrets.token_urlsafe(24)
+        self.roles = Roles()
+        self.misses = {}
+        self.console = False
+        self.shown = None
         self.lock = threading.Lock()
         self.room = None
         self.stopping = False
@@ -419,9 +450,41 @@ class LanMixer(ThreadingHTTPServer):
             "restarting": self.stopping,
         }
 
+    def code(self):
+        room = self.room
+        if room is None or room.ended or not room.info:
+            return ""
+        return json.loads(room.info).get("code", "")
+
+    def join_link(self):
+        code = self.code()
+        return self.origin + "/mic" + ("#" + code if code else "")
+
+    def admit(self, ip, code, token=None):
+        """Check a room code. Return the guest's token, or a status and a message."""
+        now = time.monotonic()
+        with self.lock:
+            self.misses = {k: v for k, v in self.misses.items() if v[1] > now}
+            count, until = self.misses.get(ip, (0, now + 60))
+            if count >= 10:
+                return None, (429, "Too many wrong codes. Wait a minute.")
+            expected = mic_bridge.normalize_code(self.code())
+            if not expected:
+                return None, (409, "No room is open.")
+            known = isinstance(code, str) and code.isascii()
+            supplied = mic_bridge.normalize_code(code) if known else ""
+            if not hmac.compare_digest(supplied, expected):
+                self.misses[ip] = (count + 1, until)
+                return None, (403, "Wrong room code")
+            return self.roles.join(token if isinstance(token, str) else None), None
+
     def service_actions(self):
+        self.roles.tick()
+        if self.console and self.code() and self.shown != self.join_link():
+            self.shown = self.join_link()
+            print("Join link", self.shown, flush=True)
         # The desktop app keeps HTTPS reachable between rooms. Only its window
-        # and authenticated host tabs own a room. Guest mics cannot prolong a session after the hosts leave.
+        # and the boss's mixer own a room. Guest mics cannot prolong a session after the hosts leave.
         if self.on_demand:
             with self.lock:
                 room = self.room
@@ -459,7 +522,7 @@ class LanMixer(ThreadingHTTPServer):
             request.close()
             self.slots.release()
 
-    def start_room(self, allow_start=True):
+    def start_room(self, allow_start=True, boss=None):
         with self.lock:
             if self.stopping:
                 raise OSError("Shutting down")
@@ -467,6 +530,8 @@ class LanMixer(ThreadingHTTPServer):
                 if self.on_demand and not allow_start:
                     return None
                 self.room = Room(self.command)
+                # A new room gets a new boss, unless the last one opened it.
+                self.roles.reset(boss)
                 self.start_discovery()
             return self.room
 
@@ -563,7 +628,7 @@ def main():
         if args.service or args.desktop:
             import daemon_state
 
-            # The window and the service share one saved link and certificate.
+            # The window and the service share one saved certificate.
             daemon_state.initialize()
             if not args.cert:
                 args.cert, args.key_file = daemon_state.certificate(host)
@@ -619,11 +684,8 @@ def main():
                         "RoomMic LAN • starts muted • m + Enter mutes, q + Enter stops"
                     )
                     print("Certificate SHA-256", fingerprint)
-                    print(
-                        "Private mixer link",
-                        server.origin + "/#" + server.key,
-                        flush=True,
-                    )
+                    server.console = True
+                    server.service_actions()
                     if sys.stdin.isatty():
                         threading.Thread(
                             target=console, args=(server,), daemon=True

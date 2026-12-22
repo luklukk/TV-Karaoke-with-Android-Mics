@@ -15,7 +15,6 @@
   <span id="status" role="status">Connecting</span>
   <a id="karafun" href="https://www.karafun.com/web/" target="_blank" rel="noopener noreferrer">KaraFun on this device ↗</a>
   <button id="serviceButton" aria-expanded="false" aria-controls="servicePanel" hidden>Service</button>
-  <button id="remoteBtn" hidden>Control link</button>
   <button id="run" disabled>Stop receiver</button>
   <button id="panic" disabled>Mute all <kbd>Esc</kbd></button>
 </header>
@@ -39,16 +38,9 @@
     <div id="qrCanvas" class="qrWrap"></div>
     <p class="qrCodeText"><strong id="qrCodeLabel">—</strong></p>
     <p id="qrUrl" class="qrUrl"></p>
-    <p class="qrHint">Scan with your phone camera. Verify the receiver address and certificate fingerprint with the host before granting microphone access.</p>
+    <p class="qrHint">Scan with your phone camera. The first person to join is the boss and gets the mixer. The browser warns about the certificate.<span id="qrCheck" hidden> Check that its SHA-256 fingerprint matches:</span></p>
+    <p id="qrFingerprint" class="qrUrl"></p>
     <div class="serviceRow"><button id="closeQr" autofocus>Done</button></div>
-  </dialog>
-  <dialog id="remoteDialog" aria-labelledby="remoteTitle">
-    <h2 id="remoteTitle">Control the mixer from another device</h2>
-    <div id="remoteCanvas" class="qrWrap"></div>
-    <p id="remoteUrl" class="qrUrl"></p>
-    <p class="qrHint">Anyone with this private link controls the mixer, so don't share it with singers. The browser will warn about the certificate. Check that its SHA-256 fingerprint matches:</p>
-    <p id="remoteFingerprint" class="qrUrl"></p>
-    <div class="serviceRow"><button id="closeRemote" autofocus>Done</button></div>
   </dialog>
   <div id="recovery" role="status" hidden></div>
   <div id="notice" role="alert" hidden></div>
