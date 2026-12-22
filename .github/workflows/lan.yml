@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'app/src/main/cpp/queue.h'
+      - 'app/src/main/cpp/vocal.h'
       - 'linux/lan.py'
       - 'linux/routes.py'
       - 'linux/mic_bridge.py'
@@ -11,6 +12,7 @@ on:
       - 'tools/linux_core_test.cpp'
       - 'tools/web_test.py'
       - 'tools/jitter_test.cpp'
+      - 'tools/vocal_test.cpp'
       - 'tools/settings_test.py'
       - 'tools/room_lifecycle_test.py'
       - 'tools/pipewire_routes_test.py'
@@ -53,6 +55,8 @@ jobs:
           .tools/linux-core-test
           g++ -std=c++20 -O2 tools/jitter_test.cpp -lcrypto -o .tools/jitter-test
           .tools/jitter-test
+          g++ -std=c++20 -O2 tools/vocal_test.cpp -lcrypto -o .tools/vocal-test
+          .tools/vocal-test
           python3 tools/settings_test.py
           python3 tools/pipewire_routes_test.py
           python3 tools/web_test.py

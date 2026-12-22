@@ -82,8 +82,11 @@ int main() {
     const uint32_t phone1 = 0xc0a80114u; // 192.168.1.20
     const uint32_t phone2 = 0xc0a80115u; // 192.168.1.21
     const uint32_t pub_ip = 0x01010101u;
-    const std::vector<int16_t> tone1(240, 8192);
-    const std::vector<int16_t> tone2(240, 4096);
+    std::vector<int16_t> tone1(240), tone2(240);
+    for (int i = 0; i < 240; ++i) { // 1 kHz, continuous across packets
+        tone1[i] = int16_t(8192 * std::sin(i * 6.2831853 / 48));
+        tone2[i] = tone1[i] / 2;
+    }
 
     // 2. Reject public IP, bad tag, bad offset
     auto p0 = make_packet(key, 0x1111ULL, 0, tone1);
@@ -144,8 +147,13 @@ int main() {
         assert(core.ingest_packet(q.data(), q.size(), phone2, 50001, 65'000'000 + b * 5'000'000LL).accepted);
         core.render(stereo, 128);
     }
-    // Expected steady mono ~ (4096/32768)*0.75*0.5 = 0.046875, soft-limited ~ 0.0448
-    assert(stereo[254] > 0.04f && stereo[254] < 0.05f && std::abs(stereo[254] - stereo[255]) < 1e-6f);
+    // A 0.125 peak becomes ~0.047 at these faders before 9-12 dB of leveling.
+    float loudest = 0;
+    for (int i = 0; i < 128; ++i) {
+        loudest = std::max(loudest, std::abs(stereo[2 * i]));
+        assert(stereo[2 * i] == stereo[2 * i + 1]);
+    }
+    assert(loudest > 0.1f && loudest < 0.3f);
 
     // Mute channel 0, ensure channel 1 still audible
     core.set_channel_muted(0, true);

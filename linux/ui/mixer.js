@@ -223,6 +223,17 @@ function strip(i) {
   el.querySelector("h3").textContent = name;
   slider.setAttribute("aria-label", name + " gain percent");
   slider.max = master ? 100 : 150;
+  const effect = el.querySelector("select");
+  const amount = el.querySelector(".effect input");
+  effect.setAttribute("aria-label", name + " vocal effect");
+  amount.setAttribute("aria-label", name + " effect amount");
+  el.querySelector(".effect").classList.toggle("none", master);
+  let effectHold = 0;
+  effect.onchange = amount.oninput = () => {
+    effectHold = performance.now() + 350;
+    amount.disabled = effect.value === "0";
+    command("e " + (i+1) + " " + effect.value + " " + amount.value, name + " effect");
+  };
   let muted, hold = 0, clipped = 0;
   slider.oninput = () => {
     hold = performance.now() + 350;
@@ -243,6 +254,12 @@ function strip(i) {
     if (!c || performance.now() >= hold) {
       slider.value = c?.gain || 0;
       value.textContent = c ? slider.value + "%" : "—";
+    }
+    if (!master && performance.now() >= effectHold) {
+      effect.disabled = !active;
+      if (document.activeElement !== effect || !active) effect.value = c?.effect || 0;
+      amount.value = c?.amount ?? 35;
+      amount.disabled = !active || !c.effect;
     }
     const db = active && c.peak ? 20 * Math.log10(c.peak / 32768) : -Infinity;
     meter.style.transform = "scaleY(" + Math.min(1, Math.max(0, -db / 48)) + ")";

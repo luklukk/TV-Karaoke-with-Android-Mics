@@ -22,6 +22,8 @@ The native UDP payload on 41748 uses AES-128-GCM. The 20-byte header carries str
 
 The receiver echoes a tag every 100 accepted sequence positions. A reply is a liveness indicator and includes scheduling time. It does not authenticate a listener or confirm that audio reached a speaker. The receiver holds one reordered packet and inserts up to two silent packets for a gap. A Linux slot may be replaced after three idle seconds. Each new singer starts with fresh queue state and 75% channel gain.
 
+Both senders apply boost through an instant limiter at about −0.4 dBFS. Their loudness warning means the phone's own input was full, which no gain setting can repair. In the Linux receiver each mic passes a 90 Hz high-pass, a 3:1 leveler (threshold −20 dBFS, 12 dB makeup, backing off below −50 dBFS), its effect and then its fader. The sum passes Master and a limiter at −1 dBFS that leaves lower levels untouched. None of these stages delays the dry voice. The effect choice stays with the mixer strip when another singer takes the slot. The DSP is in [vocal.h](../app/src/main/cpp/vocal.h).
+
 The HTTPS host URL contains a private control token. Verify the certificate fingerprint against the launcher before use. Keep links, state volumes, signing keys, raw recordings and identifiable logs out of Git. The desktop window receives the private link over its same-user socket and shows it only on request.
 
 ## Reproduce the checks
