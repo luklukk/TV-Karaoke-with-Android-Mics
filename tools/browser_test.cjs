@@ -17,14 +17,32 @@ async function test() {
     context.setDefaultTimeout(6000);
     const errors = [];
     context.on("page", page => page.on("pageerror", e => errors.push(e.message)));
-    const host = await context.newPage();
-    await host.goto(link);
-    await host.locator("#hostRoom").click();
+    // The first phone to join is the boss. Its mixer opens in a second tab of the page.
+    const boss = await context.newPage();
+    await boss.setViewportSize({width:375,height:720});
+    await boss.goto(new URL(link).origin + "/" + new URL(link).hash);
+    await boss.waitForURL(link);
+    assert.equal(await boss.locator("#tabs").isVisible(), false);
+    await boss.locator("#grabBtn").click();
+    await boss.locator("#netPill.ok").waitFor();
+    await boss.locator("#mixerTab").click();
+    const host = boss.frameLocator("#mixerFrame");
     await host.locator("#qrBtn").click();
     const url = await host.locator("#qrUrl").innerText();
-    assert.equal(url, new URL(link).origin + "/mic#K7P-4M9");
+    assert.equal(url, link);
     await host.locator("#closeQr").click();
-    const phone = await context.newPage();
+    if (process.env.SHOTS) await boss.screenshot({path:process.env.SHOTS + "/mixer-tab.png"});
+    assert.ok(await boss.evaluate(() => connected), "The mic stays on behind the mixer");
+    // A reload keeps the mixer and the room code.
+    await boss.reload();
+    await boss.locator("#mixerTab").click();
+    await host.locator("#run:not([disabled])").waitFor();
+    assert.equal(await boss.locator("#codeInput").inputValue(), "K7P-4M9");
+    // Another phone has its own storage.
+    const guest = await browser.newContext({ignoreHTTPSErrors:true});
+    guest.setDefaultTimeout(6000);
+    guest.on("page", page => page.on("pageerror", e => errors.push(e.message)));
+    const phone = await guest.newPage();
     await phone.setViewportSize({width:375,height:720});
     await phone.goto(url);
     await phone.evaluate(() => {
@@ -41,6 +59,13 @@ async function test() {
     });
     await phone.locator("#netPill.ok").waitFor();
     assert.equal(await phone.locator("#airPill").innerText(), "● MUTED");
+    assert.equal(await phone.locator("#tabs").isVisible(), false);
+    if (process.env.SHOTS) {
+      await phone.screenshot({path:process.env.SHOTS + "/singer.png"});
+      await boss.locator("#micTab").click();
+      await boss.screenshot({path:process.env.SHOTS + "/mic-tab.png"});
+      await boss.locator("#mixerTab").click();
+    }
     await phone.locator("#toggleBtn").click();
     await phone.locator("#airPill.live").waitFor();
     await phone.locator("#leaveBtn").click();
@@ -50,14 +75,14 @@ async function test() {
     await phone.locator("#netPill.ok").waitFor();
     await host.locator("article:last-child button").click();
     await host.locator("#mode.on").waitFor();
-    await host.keyboard.press("Escape");
+    await host.locator("body").press("Escape");
     await host.locator("#mode:not(.on)").waitFor();
     await host.locator("#run").click();
     await host.locator("#hostRoom").waitFor();
     await phone.locator("#grabBtn").waitFor();
     assert.deepEqual(await states(), ["ended","ended"]);
     assert.deepEqual(errors, []);
-    console.log("Lobby, QR link, double join, mute, leave, rejoin and end room passed");
+    console.log("Boss mixer tab, reload, QR link, double join, mute, leave, rejoin and end room passed");
   } finally {
     await browser?.close();
     server.kill("SIGINT");

@@ -7,6 +7,8 @@
 <title>RoomMic · Stage Mic</title>
 <link rel="icon" href="/roommic.svg">
 <link rel="stylesheet" href="/mic.css">
+<link rel="stylesheet" href="/boss.css">
+<script defer src="/boss.js"></script>
 <script defer src="/mic.js"></script>
 </head>
 <body>
@@ -32,7 +34,7 @@
     <label for="codeInput">ROOM CODE</label>
     <input id="codeInput" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="36" placeholder="K7P-4M9">
     <button id="grabBtn" class="primary">Grab the Mic</button>
-    <p class="hint">Starts muted · tap the mic on stage when you’re ready to sing</p>
+    <p class="hint">Starts muted · tap the mic on stage when you’re ready to sing. The first person to join gets the mixer.</p>
   </section>
 
   <section id="liveControls" class="controls" hidden>
@@ -50,5 +52,9 @@
     </div>
   </section>
 </main>
+<nav id="tabs" aria-label="Boss controls" hidden>
+  <button id="micTab" type="button" aria-pressed="true">Mic</button>
+  <button id="mixerTab" type="button" aria-pressed="false">Mixer</button>
+</nav>
 </body>
 </html>

@@ -14,6 +14,8 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
+from join import join
+
 with tempfile.TemporaryDirectory() as folder:
     os.environ["XDG_RUNTIME_DIR"] = folder
     with subprocess.Popen(["pipewire"]) as pipewire:
@@ -39,7 +41,8 @@ with tempfile.TemporaryDirectory() as folder:
                 try:
                     assert "starts muted" in cli.stdout.readline()
                     fingerprint = cli.stdout.readline().split()[-1]
-                    url = urlsplit(cli.stdout.readline().split()[-1])
+                    link = cli.stdout.readline().split()[-1]
+                    url = urlsplit(link)
                     assert url.hostname == "192.168.88.1" and url.port == 41749
 
                     def connect():
@@ -67,7 +70,7 @@ with tempfile.TemporaryDirectory() as folder:
                     client = connect()
                     headers = {
                         "Origin": "https://" + url.netloc,
-                        "X-RoomMic": url.fragment,
+                        "X-RoomMic": join(link, source=("192.168.88.2", 0))["token"],
                     }
                     client.request("POST", "/stream", "", headers)
                     stream = client.getresponse()

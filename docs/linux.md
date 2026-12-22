@@ -18,12 +18,12 @@ The Debian package is named `roommic-lan` so that it upgrades earlier installs. 
 | --- | --- |
 | `roommic` | Opens the desktop app when a display is available and shows help over headless SSH |
 | `roommic outputs` | Lists the speakers and which of them RoomMic and the browser use |
-| `roommic lan` | Starts a foreground HTTPS mixer without a window and prints its private link |
+| `roommic lan` | Starts a foreground HTTPS mixer without a window and prints the join link |
 | `roommic terminal` | Runs the interactive terminal mixer without a web server |
-| `roommic service link` | Shows the private link and TLS fingerprint |
+| `roommic service link` | Shows the join link and TLS fingerprint |
 | `roommic --version` | Prints the installed version |
 
-The desktop app runs its own LAN server on TCP 41749, so guest QR codes and the control link work without extra setup. The server stays reachable between rooms and stops when the window closes. Phones cannot keep a room open. If a browser host starts a room and closes its last tab while the window is idle, the room ends after ten seconds.
+The desktop app runs its own LAN server on TCP 41749, so guest QR codes work without extra setup. The server stays reachable between rooms and stops when the window closes. Phones cannot keep a room open. If the boss starts a room from their phone and closes the page while the window is idle, the room ends after ten seconds.
 
 If the optional service below is running for the same account, the window joins that room instead. Closing the window then leaves the room running. Esc mutes when the window has focus and F11 toggles fullscreen.
 
@@ -59,13 +59,13 @@ If the speakers are listed but silent, check that RoomMic and the browser show u
 
 ## Reinstall after a wipe
 
-Keep three things on a drive that survives: the `.deb`, the settings file and the saved identity. The identity keeps the control link and certificate the same, so bookmarks still work if the IP address is unchanged. It contains private keys, so store the backup where only you can read it.
+Keep three things on a drive that survives: the `.deb`, the settings file and the saved identity. The identity keeps the certificate the same, so phones that accepted it are not warned again if the IP address is unchanged. It contains a private key, so store the backup where only you can read it.
 
 Back up as the account that runs RoomMic. The files appear after the first run. Leave out `settings.json` if you never made one.
 
 ```sh
 umask 077
-tar -C ~ -czf roommic-backup.tgz .config/roommic-lan/settings.json .local/state/roommic-lan/{token,server.pem,server.key}
+tar -C ~ -czf roommic-backup.tgz .config/roommic-lan/settings.json .local/state/roommic-lan/{server.pem,server.key}
 ```
 
 After the wipe, install the package from an administrator account. Then restore as the signed-in account before opening RoomMic.
@@ -78,7 +78,7 @@ mkdir -p ~/.config/autostart && cp /usr/share/applications/roommic.desktop ~/.co
 
 ## Move from the Docker receiver
 
-The Docker receiver was removed in 0.8.0. Stop and remove the old container first, because it uses the same UDP ports. Its files use the same formats. To keep the settings and link, copy `config/roommic.json` to `~/.config/roommic-lan/settings.json`, and `token`, `server.pem` and `server.key` from `data` to `~/.local/state/roommic-lan/`. Make the signed-in account their owner and keep them private with `chmod 600`. Clear `bind` if the address has changed. The mixer port is now 41749, so replace old bookmarks.
+The Docker receiver was removed in 0.8.0. Stop and remove the old container first, because it uses the same UDP ports. Its files use the same formats. To keep the settings and certificate, copy `config/roommic.json` to `~/.config/roommic-lan/settings.json`, and `server.pem` and `server.key` from `data` to `~/.local/state/roommic-lan/`. Make the signed-in account their owner and keep them private with `chmod 600`. Clear `bind` if the address has changed. The mixer port is now 41749, so replace old bookmarks.
 
 ## Optional user service
 
@@ -95,9 +95,9 @@ Omit `--auto-update` to leave scheduled checks off on a fresh install. Keep the 
 
 | Command as the normal user | Action |
 | --- | --- |
-| `roommic-service link` | Print the current private URL and certificate fingerprint |
+| `roommic-service link` | Print the current join link and certificate fingerprint |
 | `roommic-service status` | Show selected version, service state and update timer |
-| `roommic-service rotate` | Revoke the private link and restart the room muted |
+| `roommic-service rotate` | Restart with a new room code, a new boss and the room muted |
 | `roommic-service update` | Check now and install an eligible update while idle |
 | `roommic-service auto-on` / `roommic-service auto-off` | Enable or disable scheduled checks |
 | `roommic-service rollback` | Return to the retained previous version when idle and turn off scheduled updates |

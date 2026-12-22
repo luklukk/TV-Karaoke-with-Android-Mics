@@ -76,7 +76,7 @@ assert link() == start
 assert (STATE / "link").stat().st_mode & 0o077 == 0
 assert run("systemctl", "--user", "is-enabled", manage.SERVICE).strip() == "enabled"
 run("systemctl", "--user", "restart", manage.SERVICE)
-assert link() == start, "Private link or certificate changed across restart"
+assert link().split("#")[0] == start.split("#")[0], "Address or certificate changed"
 assert start.split("#")[-1].strip() not in run(
     "journalctl", "--user", "-u", manage.SERVICE, "--no-pager"
 )
@@ -84,7 +84,7 @@ assert run("roommic-service", "rotate") != start
 run("roommic-service", "auto-on")
 assert run("systemctl", "--user", "is-active", manage.TIMER).strip() == "active"
 run("roommic-service", "auto-off")
-print("Service start, restart, private identity, rotation and timer passed", flush=True)
+print("Service start, restart, stable address, new code and timer passed", flush=True)
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     key = root / "test.key"

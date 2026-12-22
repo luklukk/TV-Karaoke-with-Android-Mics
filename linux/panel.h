@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core.h"
+#include <arpa/inet.h>
 #include <cstdio>
 #include <sstream>
 
@@ -26,7 +27,7 @@ inline std::string panel_snapshot(ReceiverCore& core, const OutputStats& audio, 
         << ",\"output\":" << core.take_output_peak() << ",\"channels\":[";
     for (size_t i = 0; i < kMaxChannels; ++i) {
         auto& ch = core.channel(i);
-        const uint32_t ip = ch.source_ip;
+        const uint32_t ip = ch.phone_ip;
         if (i) out << ',';
         out << "{\"active\":" << ch.is_recent(now) << ",\"ip\":\""
             << (ip>>24) << '.' << ((ip>>16)&255) << '.' << ((ip>>8)&255) << '.' << (ip&255)
@@ -52,6 +53,8 @@ inline bool panel_command(ReceiverCore& core, const char* line) {
     else {
         int value=0, idx=0;
         char arg=0, extra=0;
+        char bridge[16]{}, phone[16]{};
+        in_addr from{}, to{};
         if (std::sscanf(line,"v %d %c",&value,&extra)==1 && value>=0 && value<=100)
             core.set_master_level(value/100.f);
         else if (std::sscanf(line,"t %d %c",&value,&extra)==1 && value>=2 && value<=80)
@@ -62,6 +65,11 @@ inline bool panel_command(ReceiverCore& core, const char* line) {
         else if (std::sscanf(line,"c %d %c %c",&idx,&arg,&extra)==2 &&
                  idx>=1 && idx<=int(kMaxChannels) && (arg=='u'||arg=='m'))
             core.set_channel_muted(idx-1,arg=='m');
+        // Sent by the LAN server only. Mixer clients cannot pass this command.
+        else if (std::sscanf(line,"p %15s %d %15s %c",bridge,&value,phone,&extra)==3 &&
+                 value>0 && value<65536 && inet_pton(AF_INET,bridge,&from)==1 &&
+                 inet_pton(AF_INET,phone,&to)==1)
+            core.set_phone(ntohl(from.s_addr),uint16_t(value),ntohl(to.s_addr));
     }
     return true;
 }

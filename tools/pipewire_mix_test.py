@@ -14,12 +14,14 @@ import sys
 import tempfile
 import time
 from urllib.parse import urlsplit
+
+from join import join
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 cert, link = sys.stdin.read().splitlines()
 url = urlsplit(link)
 assert url.scheme == "https" and url.port == 41749
-headers = {"Origin": "https://" + url.netloc, "X-RoomMic": url.fragment}
+headers = {"Origin": "https://" + url.netloc, "X-RoomMic": join(link)["token"]}
 
 
 def post(path, body="", status=200):

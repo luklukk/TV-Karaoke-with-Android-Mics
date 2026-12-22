@@ -6,7 +6,6 @@ import json
 import os
 from pathlib import Path
 import re
-import secrets
 import socket
 import subprocess
 import time
@@ -26,14 +25,12 @@ def initialize():
     STATE.chmod(0o700)
 
 
-def identity():
-    path = STATE / "token"
-    if not path.exists():
-        save(path, secrets.token_urlsafe(24))
-    token = path.read_text().strip()
-    if not re.fullmatch(r"[A-Za-z0-9_-]{32}", token):
-        raise ValueError("Invalid saved host token. Restore it or move it aside and restart.")
-    return token
+def restored_boss():
+    """A restart from the mixer hands the role to the next process once."""
+    path = STATE / "boss"
+    token = path.read_text().strip() if path.exists() else ""
+    path.unlink(missing_ok=True)
+    return token if re.fullmatch(r"[A-Za-z0-9_-]{32}", token) else None
 
 
 def certificate(host):
@@ -75,11 +72,9 @@ class Monitor:
         self.last_healthy = time.monotonic()
         self.idle = None
         self.next_check = 0
-        server.key = identity()
-        save(
-            STATE / "link",
-            f"Certificate SHA-256 {fingerprint}\n{server.origin}/#{server.key}\n",
-        )
+        self.fingerprint = fingerprint
+        self.link = None
+        server.roles.reset(restored_boss())
         self.tick()
         endpoint = os.environ.get("NOTIFY_SOCKET")
         if endpoint:
@@ -94,6 +89,10 @@ class Monitor:
     def tick(self):
         room = self.server.room
         now = time.monotonic()
+        link = self.server.join_link()
+        if link != self.link:
+            save(STATE / "link", f"Certificate SHA-256 {self.fingerprint}\n{link}\n")
+            self.link = link
         if (room and room.ended and room.process.returncode != 0
                 and not self.server.on_demand):
             raise OSError("Native receiver exited unexpectedly")
