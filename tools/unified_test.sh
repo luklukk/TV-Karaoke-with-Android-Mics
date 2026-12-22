@@ -20,7 +20,9 @@ sudo apt-get install -y --no-install-recommends ./build/roommic_*.deb
 systemctl --user daemon-reload
 systemctl --user is-enabled roommic-lan
 systemctl --user start roommic-lan
-test "$(roommic service link)" = "$before"
+# The room code changes with each room. The address and certificate do not.
+after=$(roommic service link)
+test "${after%#*}" = "${before%#*}"
 roommic service status
 python3 tools/unified_update_test.py
 xvfb-run -a -s "-screen 0 1280x900x24" python3 tools/unified_test.py

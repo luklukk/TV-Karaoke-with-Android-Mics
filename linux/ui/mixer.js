@@ -1,8 +1,12 @@
 "use strict";
 const $ = selector => document.querySelector(selector);
 const native = window.__TAURI__?.core;
-const key = native ? null : location.hash.slice(1) || sessionStorage.roommic;
-if (key) sessionStorage.roommic = key;
+// On the LAN the boss's phone saved a token when it joined with the room code.
+// Only the loopback developer panel takes a key from its link.
+const lan = !native && location.protocol === "https:";
+const key = native ? null : lan ? localStorage.roommicToken : location.hash.slice(1) || sessionStorage.roommic;
+if (key && !lan) sessionStorage.roommic = key;
+const invite = location.hash;
 if (!native) history.replaceState(null, "", "/");
 const headers = {"X-RoomMic": key || ""};
 let session, connection, roomCode, micUrl, hidden = false, shared = false, onDemand = false;
@@ -148,7 +152,7 @@ async function reconnect(previous) {
     try {
       const info = await serviceRequest("status");
       if (info.instance === previous || info.restarting) continue;
-      // Reload the new service's bundled UI. sessionStorage retains the link token.
+      // Reload the new service's bundled UI. localStorage retains the boss token.
       sessionStorage.roommicRestart = info.instance;
       location.reload();
       return;
@@ -161,17 +165,22 @@ async function reconnect(previous) {
 }
 
 async function discoverService() {
-  if (native || !key || location.protocol !== "https:") return;
+  if (!lan) return;
   try {
     const info = await serviceRequest("status");
     showService(info);
     if (info.restarting) return reconnect(info.instance);
     if (sessionStorage.roommicRestart === info.instance) {
       recovery.hidden = false;
-      recovery.textContent = info.onDemand ? "Service restarted. Start a new room when ready." : "Service restarted. Pair your phones again using the new room code.";
+      recovery.textContent = info.onDemand ? "Service restarted. Start a new room when ready." : "Service restarted. Singers need the new room code.";
     }
     sessionStorage.removeItem("roommicRestart");
-  } catch { /* Older receivers may not offer service management. */ }
+  } catch (e) {
+    // Everyone else joins as a singer. The mic page shows its own mixer tab.
+    if (e.message !== "403" || window.parent !== window) return;
+    location.replace("/mic" + invite);
+    return true;
+  }
 }
 
 // Coalesce slider motion while a previous update is in flight.
@@ -328,24 +337,10 @@ qrBtn.onclick = () => {
 };
 $("#closeQr").onclick = () => qrDialog.close();
 
-// Only the desktop window receives the private link. Show it on request because
-// singers can see the screen.
-const remoteBtn = $("#remoteBtn"), remoteDialog = $("#remoteDialog");
-function clearRemote() {
-  $("#remoteCanvas").replaceChildren();
-  $("#remoteUrl").textContent = $("#remoteFingerprint").textContent = "";
+// Inside the boss's mic page, keep that page on the current room code.
+function tellPage() {
+  if (lan && window.parent !== window) window.parent.postMessage({code:roomCode}, location.origin);
 }
-function offerRemote(link, fingerprint) {
-  remoteBtn.hidden = false;
-  remoteBtn.onclick = () => {
-    $("#remoteCanvas").replaceChildren(window.RoomMicQR.renderQrSvg(link));
-    $("#remoteUrl").textContent = link;
-    $("#remoteFingerprint").textContent = fingerprint;
-    remoteDialog.showModal();
-  };
-}
-remoteDialog.onclose = clearRemote;
-$("#closeRemote").onclick = () => remoteDialog.close();
 
 function reveal() {
   $("#code").textContent = !roomCode ? "—" : hidden ? "•••-•••" : roomCode;
@@ -359,11 +354,13 @@ function receive(msg) {
     shared = Boolean(msg.shared) || (!native && location.protocol === "https:");
     if (native) {
       onDemand = Boolean(msg.onDemand);
-      if (msg.link) offerRemote(msg.link, msg.fingerprint);
+      $("#qrFingerprint").textContent = msg.fingerprint || "";
+      $("#qrCheck").hidden = !msg.fingerprint;
       showRoutes();
     }
     micUrl = msg.mic || (location.protocol === "https:" ? location.origin + "/mic" : null);
     roomCode = msg.code;
+    tellPage();
     lobby(false);
     reveal();
     updateQr();
@@ -426,7 +423,7 @@ async function start(explicit = false) {
     if (onDemand && response.status === 503)
       throw Error("Cannot open PipeWire. Check the output on the receiver.");
     if (response.status === 409) throw Error("Another mixer tab is open. Close it, then try again.");
-    if (response.status === 403) throw Error("Open the full private link printed by the launcher.");
+    if (response.status === 403) throw Error(lan ? "Only the boss has the mixer. Join with the room code first." : "Open the full private link printed by the launcher.");
     if (!response.ok) throw Error("Cannot start receiver. Check the native build.");
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = "";
@@ -453,6 +450,7 @@ async function start(explicit = false) {
     if (native) document.title = "RoomMic · Stopped";
     connection.abort();
     connection = session = roomCode = null;
+    tellPage();
     pending.clear();
     ending = false;
     $("#ip").textContent = "—";
@@ -496,7 +494,8 @@ if (native) {
   });
 }
 render(null);
-discoverService().then(() => {
+discoverService().then(leaving => {
+  if (leaving) return;
   if (service?.onDemand && !service.active) lobby(true);
   else start();
 });

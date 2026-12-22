@@ -8,6 +8,12 @@ Mics clipped before they were loud. Phone boost was cut off hard at full scale, 
 
 `tools/vocal_test.cpp` runs synthetic signals through the real mixer. A −1 dBFS 500 Hz tone at full faders went from −8.7 dB with 10.4% distortion to −4.4 dB with 0.04%. A synthetic voice at the starting faders rose 9.1 dB. The browser sender at 200% boost went from 13.1% to 0.1% distortion. Room, Hall, Echo and Double run per mic and leave the dry voice undelayed. No phone, speaker or feedback measurement was made. More gain also brings feedback closer.
 
+## 2026-12-22 · Room code joining and the boss
+
+The long control token left the URL. Guests join with the room code, and the first browser guest is the boss with the mixer in a second tab of the mic page. The tab stays inside one page because phones can stop capture when its page is hidden. The role returns to a boss who reconnects within two minutes. Audio encryption never used the token, so it is unchanged.
+
+Browser mics used to reach the receiver from the bridge's address, which hid the phone's own. The bridge now names the phone behind each port, so the mixer shows real addresses and a returning phone gets its previous number.
+
 ## 2026-12-22 · Desktop app replaces Docker
 
 Docker was meant to make the receiver a portable part of a homelab that is wiped now and then. It needed the signed-in user's PipeWire socket and UID, matching mounts, published ports and boot ordering, so it was harder to restore than a package. On the media PC the container used the SSH account's PipeWire and reached only Dummy Output. The Docker receiver, its exclusive ALSA backend and their tests were removed. Their source remains in Git at `601bb18`.

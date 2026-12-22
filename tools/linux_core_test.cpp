@@ -178,6 +178,30 @@ int main() {
     auto old_pkt = make_packet(key, 0x1111ULL, 5, tone1);
     assert(!core.ingest_packet(old_pkt.data(), old_pkt.size(), phone1, 50000, later + 1'000'000).accepted);
 
+    // 7. A returning phone keeps its number, even when other numbers are free
+    roommic::ReceiverCore room;
+    assert(room.init(key, 10));
+    const auto join = [&](uint64_t id, uint32_t ip, uint16_t port, int64_t ms) {
+        auto packet = make_packet(key, id, 0, tone1);
+        return room.ingest_packet(packet.data(), packet.size(), ip, port, ms * 1'000'000).channel;
+    };
+    assert(join(1, phone1, 50000, 1000) == 0);
+    assert(join(2, phone2, 50000, 1000) == 1);
+    assert(join(3, phone2, 50001, 5000) == 1);
+    // Two live senders at one address do not replace each other
+    assert(join(4, phone2, 50002, 5100) == 2);
+    // Browser phones share the bridge's address and are told apart by port
+    const uint32_t bridge = 0xc0a80101u, tablet = 0xc0a80130u;
+    room.set_phone(bridge, 40000, tablet);
+    assert(join(5, bridge, 40000, 5200) == 3);
+    assert(room.channel(3).phone_ip == tablet);
+    room.set_phone(bridge, 40001, phone1);
+    assert(join(6, bridge, 40001, 9000) == 0);
+    room.set_phone(bridge, 40002, tablet);
+    assert(join(7, bridge, 40002, 9000) == 3);
+    // Only the bridge's own address uses the mapping
+    assert(join(8, phone2, 40001, 9100) == 1);
+
     puts("linux core tests passed");
     return 0;
 }

@@ -9,11 +9,11 @@ trap 'rm -rf "$root"' EXIT
 app="$root/usr/lib/roommic-lan"
 mkdir -p build "$root/DEBIAN" "$root/usr/bin" "$app/ui"
 install -m755 .tools/roommic-linux linux/roommic-lan "$app/"
-install -m644 linux/{lan,web,daemon_state,manage,mic_bridge,routes}.py linux/VERSION "$app/"
+install -m644 linux/{lan,web,daemon_state,manage,mic_bridge,routes,roles}.py linux/VERSION "$app/"
 install -Dm644 linux/service/release.pem "$app/service/release.pem"
 install -m755 linux/service/roommic-service "$root/usr/bin/"
 install -Dm644 -t "$root/usr/lib/systemd/user" linux/service/*.service linux/service/*.timer
-install -m644 linux/ui/{index.html,mixer.js,mixer.css,qr.js,mic.html,mic.js,mic.css,mic-worklet.js,roommic.svg} "$app/ui/"
+install -m644 linux/ui/{index.html,mixer.js,mixer.css,qr.js,mic.html,mic.js,mic.css,mic-worklet.js,boss.js,boss.css,roommic.svg} "$app/ui/"
 ln -s ../lib/roommic-lan/roommic-lan "$root/usr/bin/roommic-lan"
 cat > "$root/DEBIAN/control" <<EOF
 Package: roommic-lan

@@ -78,7 +78,6 @@ if (location.hash.length > 1) {
   try {
     codeInput.value = decodeURIComponent(location.hash.slice(1)).trim().toUpperCase();
   } catch { showError("Invalid link. Enter the code from the mixer."); }
-  history.replaceState(null, "", "/mic");
 }
 canvas.classList.add("preview");
 
@@ -223,6 +222,10 @@ async function joinStage() {
       throw new Error("This browser does not support low-latency AudioWorklet.");
     }
 
+    // Join first, so the boss gets the mixer even if this device has no working mic.
+    const token = await window.RoomMicBoss.join(code);
+    if (id !== generation) return;
+
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         channelCount: 1,
@@ -253,7 +256,7 @@ async function joinStage() {
 
     const authResult = await new Promise((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error("Connection timed out")), 5000);
-      socket.onopen = () => socket.send(JSON.stringify({ code }));
+      socket.onopen = () => socket.send(JSON.stringify({ code, token }));
       socket.onerror = () => {
         clearTimeout(timeout);
         reject(new Error("Could not connect to stage WebSocket."));
@@ -306,6 +309,10 @@ async function joinStage() {
     let lastReply = performance.now();
     socket.onmessage = (ev) => {
       if (id !== generation) return;
+      if (typeof ev.data === "string") {
+        // The role can pass to this phone when the boss is gone.
+        window.RoomMicBoss.set(Boolean(JSON.parse(ev.data).boss));
+      }
       if (ev.data instanceof ArrayBuffer && ev.data.byteLength === 8) {
         lastReply = performance.now();
         const sent = new Float64Array(ev.data)[0];

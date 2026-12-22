@@ -9,6 +9,8 @@ import subprocess
 import time
 from urllib.parse import urlsplit
 
+from join import join
+
 
 def run(*args):
     return subprocess.check_output(args, text=True, timeout=30)
@@ -32,7 +34,7 @@ def connect():
     return conn
 
 
-headers = {"Origin": "https://" + url.netloc, "X-RoomMic": url.fragment}
+headers = {"Origin": "https://" + url.netloc, "X-RoomMic": join(link.split()[-1])["token"]}
 client = connect()
 client.request("POST", "/stream", "", headers)
 stream = client.getresponse()

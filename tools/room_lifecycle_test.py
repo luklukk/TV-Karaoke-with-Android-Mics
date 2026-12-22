@@ -24,7 +24,7 @@ def request(path, status=200, command="", session="", start=False, key=None):
     )
     headers = {
         "Origin": server.origin,
-        "X-RoomMic": key or server.key,
+        "X-RoomMic": key or boss,
         "X-Session": session,
     }
     if start:
@@ -53,6 +53,7 @@ def connect(explicit):
     return stream, session
 
 
+boss = server.roles.join()
 try:
     request("/service/status")
     request("/stream", 409)
@@ -82,6 +83,10 @@ try:
     request("/control", 204, "q", four)
     wait_for(lambda: server.room is None and server.discovery is None)
     fourth.close()
+    # Ending and reopening a room kept the boss. A room opened by the window has none.
+    assert server.roles.is_boss(boss)
+    server.start_room()
+    request("/service/status", 403)
     print(
         "Idle, failed start, host reconnect, last-tab cleanup and explicit end passed"
     )
