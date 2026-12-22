@@ -64,7 +64,7 @@ linux/docker/roommic up
 linux/docker/roommic audio
 ```
 
-**From the prebuilt amd64 download**, keep both Compose files, the launcher and image archive together. The portable definitions omit the source build section. The helper loads the tested image locally.
+**From the prebuilt amd64 download**, keep all three Compose files, the launcher and image archive together. The portable definitions omit the source build section. The helper loads the tested image locally.
 
 ```sh
 sh roommic up
@@ -83,6 +83,40 @@ docker compose -f linux/docker/compose.yaml exec -T receiver cat /etc/roommic/da
 ```
 
 The project is `roommic` and its only service is `receiver`. For manual Compose in the download, first run `docker load -i roommic-amd64.tar.gz`, export the same IP, user, group and socket variables and run `docker compose up -d --no-build` in the download directory. If the host replaces its PipeWire socket, rerun the helper with `up --no-build` to recreate the mount. Keep socket permissions private.
+
+## Extend RoomMic in a larger Compose project
+
+Use `compose.base.yaml` for a shared PipeWire receiver. It defines the receiver without publishing ports or requiring a shell variable for the LAN address. The standalone `compose.yaml` extends this base and adds its own port mappings. Remove any earlier RoomMic `include` from your parent file. Keep unrelated services.
+
+For a checkout under `roommic/TV-Karaoke-with-Android-Mics` relative to the parent Compose file, use the following service. Replace the example private address throughout. This uses an existing `DATA_PATH` and needs no new dotenv entries. Literal absolute paths are also fine.
+
+```yaml
+services:
+  roommic:
+    extends:
+      file: roommic/TV-Karaoke-with-Android-Mics/linux/docker/compose.base.yaml
+      service: receiver
+    container_name: roommic-receiver
+    environment:
+      ROOMMIC_IP: "192.168.1.25"
+    ports:
+      - "192.168.1.25:443:8080/tcp"
+      - "192.168.1.25:41747:41747/udp"
+      - "192.168.1.25:41748:41748/udp"
+    volumes:
+      - "${DATA_PATH}/roommic/config:/etc/roommic/config"
+      - "${DATA_PATH}/roommic/data:/etc/roommic/data"
+```
+
+The defaults assume the audio user has UID and GID 1000. For other accounts override `user` and the PipeWire socket mount together. Prepare the two host directories with the same ownership. Stop any prior standalone RoomMic instance using the same ports. Use the parent project's commands from its directory.
+
+```sh
+docker compose config --quiet
+docker compose up -d --build roommic
+docker compose exec -T roommic cat /etc/roommic/data/link
+```
+
+If you use a different host HTTPS port, change both the TCP mapping and the inline `ROOMMIC_HTTPS_PORT` value. The internal port remains 8080. To enable revision-based update checks, supply the checkout commit as the optional `build.args.REVISION`.
 
 ## First boot and settings
 

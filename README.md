@@ -33,6 +33,8 @@ If the only sink is **Dummy Output**, follow the [host audio checklist](linux/do
 4. Start with the amp low. Unmute one phone, check its meter, then unmute Master. Raise gain gradually. **Mute all** or **Esc** in the mixer silences the vocal mix. Keep the hardware volume control within reach. A limiter cannot prevent acoustic feedback.
 5. **End room** stops playback, disconnects guests and releases the audio stream. Close Android capture with **Leave Stage**. Closing the last host tab mutes the Docker mix on disconnect and ends the room after a ten-second grace period. The launcher stays available. Use `linux/docker/roommic down` or `sh roommic down` to stop it.
 
+Already running a homelab Compose project? [Extend the receiver with inline settings](linux/docker/README.md#extend-roommic-in-a-larger-compose-project) to keep your ports and storage in your own Compose file.
+
 ## Choose a setup
 
 | Goal | Guide |

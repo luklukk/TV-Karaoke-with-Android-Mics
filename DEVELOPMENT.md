@@ -2,6 +2,10 @@
 
 Use the [current setup guide](README.md) for installation. Older entries describe specific revisions and hardware trials. They may mention superseded settings and tools.
 
+## Reusable Docker receiver
+
+The shared PipeWire service is defined in `linux/docker/compose.base.yaml`. The standalone file adds LAN port mappings. Parent projects can extend the base with their own inline address, published ports and storage. The Docker workflow checks the resolved model from a nested checkout without RoomMic environment variables.
+
 ## Docker browser port
 
 Docker serves the mixer and guest microphones on the standard HTTPS port 443. Both Compose variants map it to the non-root listener on 8080. The mixer link and guest QR omit the default port. Existing installations keep the saved private token and need a new bookmark. Native Linux defaults and UDP ports remain unchanged.
