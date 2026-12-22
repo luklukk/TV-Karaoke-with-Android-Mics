@@ -2,6 +2,12 @@
 
 Use the [current setup guide](README.md) for installation. Older entries describe specific revisions and hardware trials. They may mention superseded settings and tools.
 
+## 2026-12-22 · Single Docker receiver
+
+Moved the build into both Compose definitions under `linux/docker/` and removed the root wrapper. Both use the same multi-stage Debian slim Dockerfile. One receiver runs under the host audio UID without a root initialization job. Dedicated bind mounts replace the named identity volume. The helper can import the previous identity from an existing container.
+
+The receiver generates a neutral settings file when absent. Temporary environment overrides stay out of the file. The first boot requests 128 frames, 12 ms queue and 25% master, muted. Automated tests cover defaults, custom settings, invalid files, container recreation and migration. These changes do not establish physical latency.
+
 ## 2026-12-21 · Independent review and scope cleanup
 
 Shared PipeWire in Docker is the primary karaoke path. Native Linux desktop and CLI, the lightweight headless package, Android phone and TV modes and the browser guest remain supported. The Qt prototype, earlier package builder, Mac comparison receiver and outdated screenshots were retired. Their source remains in Git at `f7b7799`. Historical measurement data stays in the repository.

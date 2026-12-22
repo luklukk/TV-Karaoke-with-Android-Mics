@@ -6,7 +6,13 @@ Use phones as wireless karaoke microphones on a private Wi-Fi network. A Linux r
 
 ## Start a room
 
-Use a Linux host with Docker Compose v2, PipeWire and a real playback device. Sign in as the user who will run Chromium. Stop any older RoomMic receiver first.
+Use a Linux host with Docker Compose v2, PipeWire and a real playback device. Sign in as the user who will run Chromium. End any active room first. For migration, keep the old Docker container in place until the launcher copies its identity. Stop any conflicting native service.
+
+Prepare the bind mounts once, as the host audio user. One non-root container generates `/etc/roommic/config/roommic.json` on first boot and stores its private identity in `/etc/roommic/data`. See [settings and migration](linux/docker/README.md).
+
+```sh
+sudo install -d -m 700 -o "$(id -u)" -g "$(id -g)" /etc/roommic/config /etc/roommic/data
+```
 
 **From a download** — open a successful [Docker audio receiver build](https://github.com/luklukk/TV-Karaoke-with-Android-Mics/actions/workflows/docker.yml?query=branch%3Amain), download `roommic-amd64` and unzip the whole artifact. Run `sh roommic up` from that folder. GitHub may require sign-in. Artifacts expire after 14 days.
 

@@ -1,6 +1,6 @@
 # RoomMic shared audio for Linux
 
-RoomMic uses the same host PipeWire server as the browser. The default container gets the native PipeWire socket only, without /dev/snd, the Docker socket, the login session directory or display access. Use a trusted image because the PipeWire socket permits audio graph access. The private HTTPS launcher stays reachable. **Start room** opens a shared playback stream. **End room** releases it without changing the host default output, browser volume or running players. Losing the last host tab mutes the room on disconnect and releases it after ten seconds.
+RoomMic uses the same host PipeWire server as the browser. One non-root receiver uses the native PipeWire socket and two host directories. It needs no /dev/snd, Docker socket, login session directory or display access in shared mode. Use a trusted image because the PipeWire socket permits audio graph access. The private HTTPS launcher stays reachable. **Start room** opens a shared playback stream. **End room** releases it without changing the host default output, browser volume or running players. Losing the last host tab mutes the room on disconnect and releases it after ten seconds.
 
 ## Prepare the host once
 
@@ -16,26 +16,78 @@ Select the physical stereo output that feeds the amplifier. If needed, use `wpct
 
 **Only Dummy Output?** Stop any direct hardware test or existing ALSA room. Check `aplay -l`, `id`, `ls -l /dev/snd` and `journalctl --user -u wireplumber -n 40 --no-pager`. A working direct ALSA test does not demonstrate access by the user audio service. A local graphical login can grant device access that a headless SSH account lacks. For a deliberate headless setup the user manager must run and have sound-device permissions even when logged out. Lingering alone does not grant device access. RoomMic changes no host permissions. Do not continue with a dummy sink if you expect audible output.
 
+## Prepare the two bind mounts
+
+Run once as the same account that owns the PipeWire socket. Use dedicated directories. The paths below are identical on the host and inside the container.
+
+```sh
+sudo install -d -m 700 -o "$(id -u)" -g "$(id -g)" /etc/roommic/config /etc/roommic/data
+```
+
+| Mount | Contents |
+| --- | --- |
+| `/etc/roommic/config` | The receiver writes `roommic.json` on first boot. Edit this file on the host. |
+| `/etc/roommic/data` | Private mixer token, TLS certificate and key, host link, lock and activity files. Keep backups private. |
+
+For different host paths, export `ROOMMIC_CONFIG_DIR` and `ROOMMIC_DATA_DIR` as absolute paths before launch and prepare those directories with the same ownership. Container paths stay fixed. Both directories must be separate. The root filesystem remains read-only and temporary files use tmpfs.
+
+## Upgrade from the old volume
+
+End the room and **leave the previous receiver container in place** until the first launch with the new helper. Running or stopped containers both work. With an empty data directory and an old receiver using `roommic_identity`, the helper copies the token, certificate and key to the bind mount. It removes the retired, exited initialization container and keeps the original volume as a backup. Verify the printed link and fingerprint. A changed IP or expiring certificate can change the fingerprint.
+
+If you already removed the previous container, the automatic copy cannot find it. To keep an existing identity, restore `token`, `server.pem` and `server.key` from the volume's `.local/state/roommic-lan/` directory or a backup into the empty data directory before starting. Ensure the audio account owns those files. Otherwise a new identity is generated. Direct Compose skips launcher migration.
+
 ## Start the receiver
 
-From an unpacked download, keep both Compose files, the image archive and launcher together. No source checkout or build is required.
+**From a checkout**, run from the repository root as the audio user. The helper builds the selected Compose service from `linux/docker/Dockerfile`. Debian trixie-slim supplies the PipeWire, ALSA, Python and OpenSSL runtimes. Compilers and development headers stay in the build stage.
+
+```sh
+linux/docker/roommic up
+linux/docker/roommic audio
+```
+
+**From the prebuilt amd64 download**, keep both Compose files, the launcher and image archive together. The portable definitions omit the source build section. The helper loads the tested image locally.
 
 ```sh
 sh roommic up
 sh roommic audio
 ```
 
-From a source checkout run `linux/docker/roommic up` and `linux/docker/roommic audio`. The helper builds or loads the same dual-backend image. An existing Docker installation retains its identity volume. Recreating the service ends the current session. Set any overrides before running the helper, for example:
+**Direct Compose from source** is also supported after preparing the directories and any migration. Run these commands from the repository root.
 
 ```sh
-export ROOMMIC_IP=192.168.1.25   # optional private host address
-export ROOMMIC_PERIOD=128       # requested PipeWire quantum at 48 kHz
-export ROOMMIC_TARGET=10        # initial adaptive mic queue in ms
+export ROOMMIC_UID="$(id -u)" ROOMMIC_GID="$(id -g)"
+export ROOMMIC_SOCKET="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pipewire-0"
+export ROOMMIC_REVISION="$(git rev-parse HEAD)"
+docker compose -f linux/docker/compose.yaml up -d --build
+docker compose -f linux/docker/compose.yaml exec -T receiver cat /etc/roommic/data/link
 ```
 
-Use your actual address or leave it unset. Leave `ROOMMIC_SINK` unset to follow the host default. To request a particular PipeWire device, use its node name from `roommic audio`, never an ALSA hardware string. `ROOMMIC_SOCKET` can override the path to the user's native pipewire-0 socket. The helper runs the receiver as your non-root UID and GID. An isolated one-shot Compose job assigns the existing identity volume to that user. This job has no network, host socket or device access. A local policy that denies access may require additional host configuration. Do not make the socket world-writable. If the host replaces its socket or the launcher is missing after reboot, wait for the user audio server and rerun `up --no-build` with the same overrides. The helper recreates the mount.
+The project is `roommic` and its only service is `receiver`. For manual Compose in the download, first run `docker load -i roommic-amd64.tar.gz`, export the same user, group and socket variables and run `docker compose up -d --no-build` in the download directory. If the host replaces its PipeWire socket, rerun the helper with `up --no-build` to recreate the mount. Keep socket permissions private.
 
-For manual Compose use, load `roommic-amd64.tar.gz` using `docker load -i`, set `ROOMMIC_SOCKET` to the absolute path of your socket and set `ROOMMIC_UID` and `ROOMMIC_GID` to the non-root user and group IDs from `id -u` and `id -g`. The defaults are both 1000. Run `docker compose up -d` from the download. The project name is `roommic`. No image registry is needed.
+## First boot and settings
+
+When `/etc/roommic/config/roommic.json` is absent, the receiver creates it before opening the HTTPS launcher. A restart preserves existing files, including custom formatting. An invalid file stops startup and reports an error in the logs. Back up and move the file aside to regenerate defaults on the next start.
+
+```json
+{
+  "bind": "",
+  "sink": "",
+  "quantum": 128,
+  "target": 12,
+  "master": 25
+}
+```
+
+| Setting | Meaning | Environment override |
+| --- | --- | --- |
+| `bind` | Empty selects a private IPv4 address automatically. Set a specific address on multi-interface hosts. | `ROOMMIC_IP` |
+| `sink` | Empty follows the PipeWire default or selects `hw:0,0` in direct mode. Choose a PipeWire node name from `roommic audio` for a fixed output. | `ROOMMIC_SINK` |
+| `quantum` | Requested frames per callback or ALSA period. Choose 64, 96, 128, 256 or 512. | `ROOMMIC_PERIOD` |
+| `target` | Initial microphone queue in ms, 2–80. | `ROOMMIC_TARGET` |
+| `master` | Initial microphone mix volume in percent, 1–100. Rooms always start muted. | `ROOMMIC_MASTER` |
+
+Restart the receiver after edits. Environment overrides take precedence and never get saved into the file. Recreate the container to change environment variables. In-room changes last for the session.
 
 ## Test music and microphones
 
@@ -45,7 +97,7 @@ For manual Compose use, load `roommic-amd64.tar.gz` using `docker load -i`, set 
 4. Join using the Mic QR or native phone app. Browser microphones need trusted HTTPS and microphone permission. Keep the host tab open. Start with conservative levels, then unmute the phone and Master. Check for speech over the backing track. Mute Master and verify music continues. End the room and verify music still plays. Use KaraFun's Remote Control QR for song requests.
 5. PipeWire negotiates the actual graph quantum. Compare requested and actual frames in diagnostics. The observed delay excludes the capture, network and downstream audio chain. Shared output does not eliminate vocal latency.
 
-Use `sh roommic status` or `sh roommic logs` for diagnostics and `sh roommic down` to stop the launcher. The identity volume persists. In a checkout replace `sh roommic` with `linux/docker/roommic`.
+Use `sh roommic status` or `sh roommic logs` for diagnostics and `sh roommic down` to stop the launcher. Both host directories persist. In a checkout replace `sh roommic` with `linux/docker/roommic`.
 
 ## Optional dedicated direct ALSA mode
 
@@ -57,7 +109,7 @@ Only for microphone-only output. This mode holds the device exclusively while a 
 
 - For an existing checkout, end the room, run `git pull --ff-only` and rerun `linux/docker/roommic up` with your usual overrides. Omit `--no-build` when updating.
 - For the portable version, unzip a complete new Docker artifact in its own folder and run `sh roommic up`. Keep the prior bundle for rollback. Run its launcher again to restore that image.
-- The Compose project uses the named `roommic_identity` volume. Keep it private. The host link persists across updates. Restarting a room changes the guest code. A changed host IP may require a new link and fingerprint.
+- Back up the two host directories before upgrades. The host link persists across updates. Restarting a room changes the guest code. A changed host IP may require a new link and fingerprint.
 - If a native RoomMic service already owns the ports, stop that service before starting Docker. Do not run two launchers on the same address. The native systemd updater does not manage Docker.
 
 ## Buffer controls
