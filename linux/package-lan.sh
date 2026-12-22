@@ -13,7 +13,8 @@ install -m644 linux/{lan,web,daemon_state,manage,mic_bridge,routes}.py linux/VER
 install -Dm644 linux/service/release.pem "$app/service/release.pem"
 install -m755 linux/service/roommic-service "$root/usr/bin/"
 install -Dm644 -t "$root/usr/lib/systemd/user" linux/service/*.service linux/service/*.timer
-install -m644 linux/ui/{index.html,mixer.js,mixer.css,qr.js,mic.html,mic.js,mic.css,mic-worklet.js,roommic.svg} "$app/ui/"
+install -m644 linux/ui/{index.html,mixer.js,mixer.css,qr.js,mic.html,mic.js,mic-art.js,mic.css,mic-worklet.js,roommic.svg} "$app/ui/"
+install -Dm644 linux/ui/themes/mic-themes.json "$app/ui/themes/mic-themes.json"
 ln -s ../lib/roommic-lan/roommic-lan "$root/usr/bin/roommic-lan"
 cat > "$root/DEBIAN/control" <<EOF
 Package: roommic-lan

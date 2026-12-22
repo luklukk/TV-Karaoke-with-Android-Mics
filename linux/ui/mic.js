@@ -1,20 +1,6 @@
 "use strict";
 const $ = (s) => document.querySelector(s);
 
-const THEMES = [
-  { name: "Mint", primary: [77, 242, 194], secondary: [41, 198, 246] },
-  { name: "Pink", primary: [255, 86, 206], secondary: [255, 114, 133] },
-  { name: "Gold", primary: [255, 209, 92], secondary: [255, 134, 66] },
-  { name: "Violet", primary: [166, 120, 255], secondary: [76, 201, 240] },
-];
-
-const rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
-const blend = (a, b, t) => [
-  Math.round(a[0] + (b[0] - a[0]) * t),
-  Math.round(a[1] + (b[1] - a[1]) * t),
-  Math.round(a[2] + (b[2] - a[2]) * t),
-];
-
 const canvas = $("#micCanvas");
 const ctx = canvas.getContext("2d");
 const pills = $("#pills");
@@ -32,8 +18,15 @@ const gainVal = $("#gainVal");
 const settingsBtn = $("#settingsBtn");
 const micSettings = $("#micSettings");
 const leaveBtn = $("#leaveBtn");
+const themeBtn = $("#themeBtn");
+const themesBox = $("#themes");
+const stage = $(".stage");
 
-let themeIndex = Number(localStorage.roommicTheme || 0) % THEMES.length;
+let themes = [];
+let themeIndex = 0;
+let drawArt = null;
+let clock = 0; // seconds of character movement, slower while muted
+let flow = 0; // seconds of background drift, faster while singing
 let connected = false;
 let live = false;
 let targetLevel = 0.35;
@@ -52,26 +45,46 @@ let generation = 0;
 
 function applyTheme(idx) {
   themeIndex = idx;
-  localStorage.roommicTheme = String(idx);
-  const t = THEMES[idx];
-  document.documentElement.style.setProperty("--accent", rgb(t.primary));
-  document.documentElement.style.setProperty("--accent2", rgb(t.secondary));
-  document.querySelectorAll(".dot").forEach((d, i) => d.classList.toggle("active", i === idx));
+  const t = themes[idx];
+  localStorage.roommicTheme = t.id;
+  document.documentElement.style.setProperty("--accent", t.primary);
+  document.documentElement.style.setProperty("--accent2", t.secondary);
+  document.querySelectorAll(".themeChip").forEach((chip, i) => {
+    chip.classList.toggle("active", i === idx);
+    chip.setAttribute("aria-pressed", String(i === idx));
+  });
 }
 
-// Build neon glow color dots
-const themesBox = $("#themes");
-THEMES.forEach((t, idx) => {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.className = "dot";
-  b.title = `${t.name} glow`;
-  b.setAttribute("aria-label", `${t.name} mic color`);
-  b.style.background = rgb(t.primary);
-  b.onclick = () => applyTheme(idx);
-  themesBox.append(b);
-});
-applyTheme(themeIndex);
+function setThemesOpen(open) {
+  themesBox.classList.toggle("open", open);
+  themeBtn.setAttribute("aria-expanded", String(open));
+}
+themeBtn.onclick = () => setThemesOpen(!themesBox.classList.contains("open"));
+
+// The artwork is decoration: singing still works if it fails to load.
+async function loadThemes() {
+  const response = await fetch("/mic-themes.json");
+  if (!response.ok) throw new Error(`Mic themes: HTTP ${response.status}`);
+  const art = await response.json();
+  themes = art.themes;
+  themes.forEach((t, idx) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "themeChip";
+    chip.title = t.name;
+    chip.setAttribute("aria-label", `${t.name} mic`);
+    chip.textContent = t.emoji;
+    chip.onclick = () => {
+      applyTheme(idx);
+      setThemesOpen(false);
+    };
+    themesBox.append(chip);
+  });
+  applyTheme(Math.max(0, themes.findIndex((t) => t.id === localStorage.roommicTheme)));
+  drawArt = MicArt.create(ctx, art);
+  requestAnimationFrame(drawMic);
+}
+loadThemes().catch((err) => console.error(err));
 
 // Pre-fill room code from QR URL fragment (#K7P-4M9)
 if (location.hash.length > 1) {
@@ -80,7 +93,6 @@ if (location.hash.length > 1) {
   } catch { showError("Invalid link. Enter the code from the mixer."); }
   history.replaceState(null, "", "/mic");
 }
-canvas.classList.add("preview");
 
 function showError(msg) {
   errorBox.textContent = msg || "";
@@ -92,7 +104,8 @@ function setUiStage(onStage) {
   joinCard.hidden = onStage;
   liveControls.hidden = !onStage;
   pills.hidden = !onStage;
-  canvas.classList.toggle("preview", !onStage);
+  stage.classList.toggle("live", onStage);
+  setThemesOpen(false);
   if (!onStage) {
     live = false;
     targetLevel = 0.35;
@@ -349,185 +362,38 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && connected) acquireWakeLock();
 });
 
-// Animated reactive neon karaoke stage microphone renderer
+const calmMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
 function drawMic(now) {
+  requestAnimationFrame(drawMic);
   const dt = Math.min(0.064, Math.max(0.001, (now - lastFrame) / 1000));
   lastFrame = now;
 
-  const isGlowing = !connected || live;
-  const goal = !connected ? 0.32 : live ? targetLevel : 0;
+  const glowing = !connected || live;
+  const goal = !connected ? 0.3 : live ? targetLevel : 0;
   const attack = goal > smoothLevel ? 18 : 7;
   smoothLevel += (goal - smoothLevel) * (1 - Math.exp(-attack * dt));
   if (smoothLevel < 0.002) smoothLevel = 0;
   clipFlash = Math.max(0, clipFlash - dt * 2.8);
   clipNote.textContent = now < clipUntil ? "Too loud · hold mic slightly farther" : "";
 
-  const w = canvas.width;
-  const h = canvas.height;
-  ctx.clearRect(0, 0, w, h);
+  const pace = (glowing ? 1 : 0.45) * (calmMotion.matches ? 0.25 : 1);
+  clock += dt * pace;
+  flow += dt * pace * (1 + smoothLevel * 2.5);
 
-  const cx = w * 0.5;
-  const scale = Math.min(w / 260, h / 320);
-  const headCy = h * 0.37;
-  const headR = 60 * scale;
-  const theme = THEMES[themeIndex];
-  const mutedCol = [120, 134, 158];
-  const clipCol = [255, 86, 86];
-  const active = !isGlowing
-    ? mutedCol
-    : clipFlash > 0.1
-    ? blend(theme.primary, clipCol, clipFlash)
-    : blend(theme.primary, theme.secondary, Math.min(1, smoothLevel * 0.85));
-  const t = (now % 60000) / 1000;
-
-  // 1. Radial spotlight halo
-  const haloR = headR * (1.55 + (isGlowing ? 0.2 * Math.sin(t * 2.4) + smoothLevel * 0.95 : 0));
-  const haloAlpha = isGlowing ? Math.min(0.84, 0.34 + smoothLevel * 0.5) : 0.14;
-  const halo = ctx.createRadialGradient(cx, headCy, haloR * 0.12, cx, headCy, haloR);
-  halo.addColorStop(0, rgb(active, haloAlpha));
-  halo.addColorStop(0.6, rgb(theme.secondary, haloAlpha * 0.32));
-  halo.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = halo;
-  ctx.beginPath();
-  ctx.arc(cx, headCy, haloR, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 2. Pulse rings + 32 radial neon rays
-  ctx.lineCap = "round";
-  if (isGlowing) {
-    for (let r = 0; r < 3; r++) {
-      const phase = (t * 0.72 + r / 3) % 1;
-      const rr = headR * (1.08 + phase * (0.65 + smoothLevel * 0.75));
-      const a = (1 - phase) * (0.16 + smoothLevel * 0.56);
-      ctx.strokeStyle = rgb(r % 2 === 0 ? active : theme.secondary, a);
-      ctx.lineWidth = (2.2 + smoothLevel * 2.4) * scale;
-      ctx.beginPath();
-      ctx.arc(cx, headCy, rr, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    const bars = 32;
-    for (let i = 0; i < bars; i++) {
-      const ang = ((-215 + (250 * i) / (bars - 1)) * Math.PI) / 180;
-      const wave = 0.55 + 0.45 * Math.sin(t * 7.5 + i * 0.72) * Math.cos(t * 3.1 - i * 0.31);
-      const len = (6 + smoothLevel * 38 * wave + 3.5 * (0.5 + 0.5 * Math.sin(t * 3 + i))) * scale;
-      const r0 = headR * 1.14;
-      const r1 = r0 + len;
-      const col = clipFlash > 0.15 ? clipCol : blend(theme.primary, theme.secondary, i / (bars - 1));
-      ctx.strokeStyle = rgb(col, Math.min(1, 0.48 + smoothLevel * 0.52));
-      ctx.lineWidth = 3.2 * scale;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(ang) * r0, headCy + Math.sin(ang) * r0);
-      ctx.lineTo(cx + Math.cos(ang) * r1, headCy + Math.sin(ang) * r1);
-      ctx.stroke();
-    }
-  } else {
-    ctx.strokeStyle = "rgba(255,118,111,0.35)";
-    ctx.lineWidth = 2.4 * scale;
-    ctx.beginPath();
-    ctx.arc(cx, headCy, headR * 1.18, 0, Math.PI * 2);
-    ctx.stroke();
+  // Two pixels per point is sharp enough and keeps this thread free to forward audio.
+  const ratio = Math.min(2, devicePixelRatio || 1);
+  const width = Math.round(canvas.clientWidth * ratio);
+  const height = Math.round(canvas.clientHeight * ratio);
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
   }
-
-  // 3. Tapered metallic handle
-  const neckY = headCy + headR * 0.8;
-  const baseY = headCy + headR * 2.95;
-  const topW = 24 * scale;
-  const botW = 15 * scale;
-  const bodyGrad = ctx.createLinearGradient(cx - topW, neckY, cx + topW, neckY);
-  bodyGrad.addColorStop(0, "#181e2c");
-  bodyGrad.addColorStop(0.34, "#3e4a62");
-  bodyGrad.addColorStop(0.72, "#222a3a");
-  bodyGrad.addColorStop(1, "#10141f");
-  ctx.fillStyle = bodyGrad;
-  ctx.beginPath();
-  ctx.moveTo(cx - topW, neckY);
-  ctx.lineTo(cx + topW, neckY);
-  ctx.lineTo(cx + botW, baseY - 10 * scale);
-  ctx.quadraticCurveTo(cx, baseY + 6 * scale, cx - botW, baseY - 10 * scale);
-  ctx.closePath();
-  ctx.fill();
-
-  // Collar
-  ctx.fillStyle = "#56647c";
-  ctx.beginPath();
-  ctx.roundRect(cx - topW * 1.08, neckY - 4 * scale, topW * 2.16, 13 * scale, 5 * scale);
-  ctx.fill();
-
-  // Power switch LED
-  const ledY = neckY + 34 * scale;
-  ctx.fillStyle = "#0e121c";
-  ctx.beginPath();
-  ctx.roundRect(cx - 5.5 * scale, ledY - 12 * scale, 11 * scale, 24 * scale, 5.5 * scale);
-  ctx.fill();
-  ctx.fillStyle = isGlowing ? rgb(active) : "#ff6666";
-  ctx.beginPath();
-  ctx.arc(cx, ledY + (isGlowing ? -4.5 : 4.5) * scale, 3.8 * scale, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 4. Ball-head mesh grille
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, headCy, headR, 0, Math.PI * 2);
-  ctx.clip();
-
-  const sphere = ctx.createRadialGradient(
-    cx - headR * 0.32, headCy - headR * 0.34, headR * 0.08,
-    cx, headCy, headR * 1.45
-  );
-  sphere.addColorStop(0, "#9aa8c0");
-  sphere.addColorStop(0.55, "#404b60");
-  sphere.addColorStop(1, "#181e2c");
-  ctx.fillStyle = sphere;
-  ctx.fillRect(cx - headR, headCy - headR, headR * 2, headR * 2);
-
-  if (isGlowing) {
-    const inner = ctx.createRadialGradient(cx, headCy, 2, cx, headCy, headR * 0.9);
-    inner.addColorStop(0, rgb(active, 0.22 + smoothLevel * 0.34));
-    inner.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = inner;
-    ctx.fillRect(cx - headR, headCy - headR, headR * 2, headR * 2);
-  }
-
-  ctx.strokeStyle = "rgba(12,16,26,0.38)";
-  ctx.lineWidth = 2 * scale;
-  const step = 10.5 * scale;
-  for (let d = -headR * 2; d <= headR * 2; d += step) {
-    ctx.beginPath();
-    ctx.moveTo(cx - headR + d, headCy - headR);
-    ctx.lineTo(cx + headR + d, headCy + headR);
-    ctx.moveTo(cx - headR + d, headCy + headR);
-    ctx.lineTo(cx + headR + d, headCy - headR);
-    ctx.stroke();
-  }
-
-  // Glowing equator band
-  const bandGrad = ctx.createLinearGradient(cx - headR, headCy, cx + headR, headCy);
-  bandGrad.addColorStop(0, rgb(active, 0.7));
-  bandGrad.addColorStop(0.35, rgb(active, 1));
-  bandGrad.addColorStop(0.7, rgb(isGlowing ? theme.secondary : mutedCol, 0.85));
-  bandGrad.addColorStop(1, rgb(active, 0.65));
-  ctx.fillStyle = bandGrad;
-  ctx.fillRect(cx - headR - 4, headCy - 6.5 * scale, headR * 2 + 8, 13 * scale);
-  ctx.restore();
-
-  // Rim + mute slash
-  ctx.strokeStyle = rgb(active, isGlowing ? 0.88 : 0.45);
-  ctx.lineWidth = 2.6 * scale;
-  ctx.beginPath();
-  ctx.arc(cx, headCy, headR, 0, Math.PI * 2);
-  ctx.stroke();
-
-  if (!isGlowing) {
-    const s = headR * 0.68;
-    ctx.strokeStyle = "rgba(255,110,110,0.85)";
-    ctx.lineWidth = 5.5 * scale;
-    ctx.beginPath();
-    ctx.moveTo(cx - s, headCy - s);
-    ctx.lineTo(cx + s, headCy + s);
-    ctx.stroke();
-  }
-
-  requestAnimationFrame(drawMic);
+  drawArt(themeIndex, {
+    live: glowing,
+    level: smoothLevel,
+    clip: calmMotion.matches ? 0 : clipFlash,
+    clock,
+    flow,
+  }, width, height);
 }
-
-requestAnimationFrame(drawMic);
