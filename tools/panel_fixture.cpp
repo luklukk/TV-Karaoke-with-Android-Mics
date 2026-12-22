@@ -22,6 +22,7 @@ int main(int argc, char** argv) {
     panel_command(core,"c 1 75");
     panel_command(core,"t 81");
     assert(core.target_ms()==12);
+    panel_command(core,"p 192.168.1.2 41000 192.168.1.77");
     for(int i=1;i<argc;i++)if(!std::strcmp(argv[i],"--bind")) {
         std::cerr<<"bind: Address already in use\n";
         return 1;

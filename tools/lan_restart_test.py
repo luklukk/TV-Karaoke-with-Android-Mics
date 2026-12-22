@@ -8,6 +8,8 @@ import subprocess
 import time
 from urllib.parse import urlsplit
 
+from join import join
+
 
 def run(*args):
     return subprocess.check_output(args, text=True, timeout=10).strip()
@@ -19,7 +21,7 @@ def pid():
 
 link = run("roommic-service", "link")
 url = urlsplit(link.split()[-1])
-headers = {"Origin": "https://" + url.netloc, "X-RoomMic": url.fragment}
+headers = {"Origin": "https://" + url.netloc, "X-RoomMic": join(link.split()[-1])["token"]}
 
 
 def post(path, status=200, **extra):
@@ -64,12 +66,14 @@ while time.monotonic() < deadline:
         pass
 else:
     raise AssertionError("Service did not return after restart")
-assert pid() != before and link == run("roommic-service", "link")
+assert pid() != before
+renewed = run("roommic-service", "link")
+assert renewed.split("#")[0] == link.split("#")[0] and renewed != link
 post("/service/restart", 409, **{"X-RoomMic-Confirm": "restart"})
 with post("/stream") as stream:
     stream.readline()
     assert json.loads(stream.readline())["code"] != code
     assert not json.loads(stream.readline())["live"]
 print(
-    "Authorized web restart changed service PID and phone code, kept private link, rejected replay, returned muted."
+    "Authorized web restart changed service PID and phone code, kept the boss and address, rejected replay, returned muted."
 )

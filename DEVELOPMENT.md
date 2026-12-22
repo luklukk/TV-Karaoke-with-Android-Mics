@@ -2,6 +2,12 @@
 
 Use the [current setup guide](README.md) for installation. Older entries describe specific revisions and hardware trials. They may mention superseded settings and tools.
 
+## 2026-12-22 · Room code joining and the boss
+
+The long control token left the URL. Guests join with the room code, and the first browser guest is the boss with the mixer in a second tab of the mic page. The tab stays inside one page because phones can stop capture when its page is hidden. The role returns to a boss who reconnects within two minutes. Audio encryption never used the token, so it is unchanged.
+
+Browser mics used to reach the receiver from the bridge's address, which hid the phone's own. The bridge now names the phone behind each port, so the mixer shows real addresses and a returning phone gets its previous number.
+
 ## 2026-12-22 · Desktop app replaces Docker
 
 Docker was meant to make the receiver a portable part of a homelab that is wiped now and then. It needed the signed-in user's PipeWire socket and UID, matching mounts, published ports and boot ordering, so it was harder to restore than a package. On the media PC the container used the SSH account's PipeWire and reached only Dummy Output. The Docker receiver, its exclusive ALSA backend and their tests were removed. Their source remains in Git at `601bb18`.

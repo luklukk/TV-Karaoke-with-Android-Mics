@@ -18,6 +18,7 @@ with zipfile.ZipFile(target, "a", compression=zipfile.ZIP_DEFLATED) as output:
         "web.py",
         "mic_bridge.py",
         "routes.py",
+        "roles.py",
         "local_panel.py",
         "daemon_state.py",
         "manage.py",
@@ -29,6 +30,8 @@ with zipfile.ZipFile(target, "a", compression=zipfile.ZIP_DEFLATED) as output:
         "ui/mic.html",
         "ui/mic.js",
         "ui/mic.css",
+        "ui/boss.js",
+        "ui/boss.css",
         "ui/mic-worklet.js",
         "ui/roommic.svg",
     ):
