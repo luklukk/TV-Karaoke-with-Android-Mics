@@ -14,5 +14,9 @@ elif mode in ("lan", "cli"):
     import lan
 
     lan.main()
+elif mode == "outputs":
+    import routes
+
+    routes.main()
 else:
     sys.exit("Use roommic --help")

@@ -19,11 +19,8 @@ import time
 
 from web import Panel, ENGINE
 import mic_bridge
+import routes
 
-DOCKER = os.environ.get("ROOMMIC_DOCKER") == "1"
-AUDIO_BACKEND = os.environ.get("ROOMMIC_AUDIO", "pipewire") if DOCKER else "pipewire"
-if DOCKER and AUDIO_BACKEND == "alsa":
-    ENGINE = ENGINE.with_name("roommic-alsa")
 AUDIO_PORT = 41748
 DISCOVERY_PORT = 41747
 DISCOVERY_PROBE = b"ROOMMIC?"
@@ -108,8 +105,14 @@ class Room:
 
     def __init__(self, command):
         self.process = subprocess.Popen(
-            command, stdin=subprocess.PIPE, stdout=subprocess.PIPE
+            command,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
         )
+        self.error = ""
+        self.errors = threading.Thread(target=self.drain, daemon=True)
+        self.errors.start()
         os.set_blocking(self.process.stdin.fileno(), False)
         self.changed = threading.Condition()
         self.clients = set()
@@ -118,6 +121,14 @@ class Room:
         self.ended = False
         self.thread = threading.Thread(target=self.read, daemon=True)
         self.thread.start()
+
+    def drain(self):
+        # Keep the engine's messages in the log and its last one for the window.
+        with self.process.stderr as stream:
+            for line in stream:
+                text = line.decode(errors="replace").strip()
+                self.error = text[:250] or self.error
+                print(text, file=sys.stderr, flush=True)
 
     def write(self, line):
         with self.changed:
@@ -153,6 +164,7 @@ class Room:
                 except subprocess.TimeoutExpired:
                     self.process.kill()
                     self.process.wait()
+                self.errors.join(timeout=0.5)
                 self.ended = True
                 self.changed.notify_all()
 
@@ -171,19 +183,6 @@ class Room:
             self.thread.join(timeout=2)
 
 
-def docker_check():
-    import manage
-    import urllib.request
-
-    revision = os.environ.get("ROOMMIC_REVISION", "unknown")
-    if revision == "unknown":
-        raise ValueError("Build from a git checkout")
-    url = f"https://api.github.com/repos/{manage.REPO}/commits/main"
-    with urllib.request.urlopen(url, timeout=8) as response:
-        latest = json.load(response)["sha"]
-    return {"latest": latest[:12], "available": latest != revision}
-
-
 class RemotePanel(Panel):
     def do_GET(self):
         if self.path == "/mic-ws":
@@ -197,8 +196,7 @@ class RemotePanel(Panel):
             return self.reply(server.status())
         if self.headers.get("X-RoomMic-Instance") != server.instance:
             return self.send_error(409)
-        if self.path == "/service/audio" and DOCKER and AUDIO_BACKEND == "pipewire":
-            import routes
+        if self.path == "/service/audio":
             if not server.checking.acquire(blocking=False):
                 return self.send_error(429)
             try:
@@ -213,10 +211,6 @@ class RemotePanel(Panel):
                     import manage
 
                     try:
-                        if DOCKER:
-                            server.result = docker_check()
-                            server.next_check = time.monotonic() + 60
-                            return self.reply(server.result)
                         newest = manage.latest()
                         server.result = {
                             "latest": newest,
@@ -281,11 +275,7 @@ class RemotePanel(Panel):
             room.clients.add(session)
         try:
             self.headers_for("application/x-ndjson")
-            info = room.info
-            if server.advertised_host != server.server_address[0]:
-                # The engine reports its private Docker address. Phones need the LAN IP.
-                info = json.dumps({**json.loads(info), "ip": server.advertised_host}).encode() + b"\n"
-            self.wfile.write(json.dumps({"session": session}).encode() + b"\n" + info)
+            self.wfile.write(json.dumps({"session": session}).encode() + b"\n" + room.info)
             last = None
             while True:
                 if server.stopping:
@@ -368,7 +358,7 @@ class DiscoveryResponder:
 class LanMixer(ThreadingHTTPServer):
     request_queue_size = 32
 
-    def __init__(self, host, port, command, context, discovery_port=DISCOVERY_PORT, on_demand=False, advertised_host=None):
+    def __init__(self, host, port, command, context, discovery_port=DISCOVERY_PORT, on_demand=False):
         self.context = context
         self.command = command
         self.key = secrets.token_urlsafe(24)
@@ -384,17 +374,11 @@ class LanMixer(ThreadingHTTPServer):
 
         self.version = manage.version(manage.BASE)
         self.channel = manage.PREFIX
-        if DOCKER:
-            self.channel = "docker"
-            self.version = os.environ.get("ROOMMIC_REVISION", "unknown")[:12]
         self.slots = threading.BoundedSemaphore(32)
         self.mic_slots = threading.BoundedSemaphore(4)
-        # Only Docker publishes the HTTPS port through a private bridge.
-        # The host LAN address is never assigned to a container interface.
-        self.audio_host = host
-        listen_host = "0.0.0.0" if DOCKER else host
-        super().__init__((listen_host, port), RemotePanel)
-        self.advertised_host = advertised_host or host
+        super().__init__((host, port), RemotePanel)
+        self.host = host
+        self.fingerprint = ""
         self.on_demand = on_demand
         self.idle_grace = 10
         self.discovery_port = 0 if port == 0 and discovery_port is not None else discovery_port
@@ -402,16 +386,13 @@ class LanMixer(ThreadingHTTPServer):
         if not self.on_demand:
             self.start_discovery()
 
-        # Host validation and links must use the externally published port.
-        public_port = int(os.getenv("ROOMMIC_HTTPS_PORT", self.server_port)) if DOCKER else self.server_port
-        self.authority = self.advertised_host
-        if public_port != 443:
-            self.authority += f":{public_port}"
+        # Browsers omit the default HTTPS port from Host and Origin.
+        self.authority = host if self.server_port == 443 else f"{host}:{self.server_port}"
         self.origin = "https://" + self.authority
 
     def start_discovery(self):
         if self.discovery is None and self.discovery_port is not None:
-            self.discovery = DiscoveryResponder(self.advertised_host, self.discovery_port)
+            self.discovery = DiscoveryResponder(self.host, self.discovery_port)
 
     def stop_discovery(self):
         if self.discovery:
@@ -422,10 +403,8 @@ class LanMixer(ThreadingHTTPServer):
     def managed(self):
         return bool(
             self.monitor
-            and (
-                DOCKER
-                or (os.environ.get("NOTIFY_SOCKET") and os.environ.get("INVOCATION_ID"))
-            )
+            and os.environ.get("NOTIFY_SOCKET")
+            and os.environ.get("INVOCATION_ID")
         )
 
     def status(self):
@@ -434,7 +413,6 @@ class LanMixer(ThreadingHTTPServer):
             "instance": self.instance,
             "managed": self.managed,
             "onDemand": self.on_demand,
-            "backend": AUDIO_BACKEND,
             "active": room is not None and not room.ended,
             "version": self.version,
             "channel": self.channel,
@@ -442,8 +420,8 @@ class LanMixer(ThreadingHTTPServer):
         }
 
     def service_actions(self):
-        # Keep HTTPS reachable while idle. Only authenticated host tabs own
-        # a room. Guest mics cannot prolong a session after the hosts leave.
+        # The desktop app keeps HTTPS reachable between rooms. Only its window
+        # and authenticated host tabs own a room. Guest mics cannot prolong a session after the hosts leave.
         if self.on_demand:
             with self.lock:
                 room = self.room
@@ -508,6 +486,13 @@ class LanMixer(ThreadingHTTPServer):
         self.stop_discovery()
 
 
+def follow(server):
+    # The desktop window holds this pipe open. It closes even if the window crashes.
+    while os.read(sys.stdin.fileno(), 1024):
+        pass
+    server.shutdown()
+
+
 def console(server):
     # Read a canonical TTY directly so Ctrl+C can exit while the console waits.
     while line := os.read(sys.stdin.fileno(), 1024):
@@ -520,43 +505,22 @@ def console(server):
             return
 
 
-def docker_defaults(path=Path("/etc/roommic/config/roommic.json")):
-    """The mounted file provides defaults. Environment and explicit CLI flags win."""
-    options = {
-        "bind": ("ROOMMIC_IP", ""),
-        "sink": ("ROOMMIC_SINK", ""),
-        "quantum": ("ROOMMIC_PERIOD", 128),
-        "target": ("ROOMMIC_TARGET", 12),
-        "master": ("ROOMMIC_MASTER", 25),
-    }
+def saved_settings(path=None):
+    """Optional per-user defaults. Explicit command-line flags win."""
+    path = path or Path.home() / ".config/roommic-lan/settings.json"
+    defaults = {"bind": "", "sink": "", "quantum": 128, "target": 12, "master": 25}
     try:
         settings = json.loads(path.read_text())
     except FileNotFoundError:
-        # Publish a complete file without replacing any concurrent user edit.
-        defaults = {key: default for key, (_, default) in options.items()}
-        with tempfile.NamedTemporaryFile("w", dir=path.parent) as draft:
-            json.dump(defaults, draft, indent=2)
-            draft.write("\n")
-            draft.flush()
-            try:
-                os.link(draft.name, path)
-            except FileExistsError:
-                pass
-        settings = json.loads(path.read_text())
-    if not isinstance(settings, dict) or settings.keys() - options.keys():
-        raise ValueError("Expected an object with only " + ", ".join(options))
-    result = {}
-    for name, (variable, default) in options.items():
-        value = os.getenv(variable) or settings.get(name, default)
-        if type(default) is int:
-            if not str(value).isdecimal():
-                raise ValueError(f"{name} must be an integer")
-            value = int(value)
-        elif not isinstance(value, str):
-            raise ValueError(f"{name} must be a string")
-        result[name] = value
-    if AUDIO_BACKEND == "alsa" and not result["sink"]:
-        result["sink"] = "hw:0,0"
+        settings = {}
+    if not isinstance(settings, dict) or settings.keys() - defaults.keys():
+        raise ValueError("Expected an object with only " + ", ".join(defaults))
+    result = {**defaults, **settings}
+    for name, default in defaults.items():
+        # type() also rejects booleans, which are integers in Python.
+        if type(result[name]) is not type(default):
+            kind = "an integer" if type(default) is int else "a string"
+            raise ValueError(f"{name} must be {kind}")
     if result["quantum"] not in (64, 96, 128, 256, 512):
         raise ValueError("Choose a quantum of 64, 96, 128, 256 or 512 frames")
     if not 2 <= result["target"] <= 80 or not 1 <= result["master"] <= 100:
@@ -574,40 +538,36 @@ def main():
         "--cert", help="Existing PEM certificate with the NUC IP in its SAN"
     )
     parser.add_argument("--key-file", help="PEM private key for --cert")
-    parser.add_argument("--quantum", type=int, default=128)
-    parser.add_argument("--target", type=int, default=12)
-    parser.add_argument("--master", type=int, default=25)
+    parser.add_argument("--quantum", type=int)
+    parser.add_argument("--target", type=int)
+    parser.add_argument("--master", type=int)
     parser.add_argument("--sink")
     parser.add_argument("--no-mdns", action="store_true")
     parser.add_argument("--service", action="store_true", help=argparse.SUPPRESS)
-    if DOCKER:
-        try:
-            parser.set_defaults(**docker_defaults())
-        except (OSError, ValueError) as error:
-            parser.error(f"Invalid Docker settings in roommic.json or environment: {error}")
+    parser.add_argument("--desktop", action="store_true", help=argparse.SUPPRESS)
+    try:
+        parser.set_defaults(**saved_settings())
+    except (OSError, ValueError) as error:
+        parser.error(f"Invalid settings.json in ~/.config/roommic-lan: {error}")
     args = parser.parse_args()
     if not ENGINE.is_file():
         parser.error("Build the receiver with linux/build.sh first.")
     if bool(args.cert) != bool(args.key_file):
         parser.error("Use --cert and --key-file together.")
     try:
-        # A published host address belongs to the host namespace only.
-        # Keep browser mic forwarding and the native engine on the same interface.
-        host = address() if DOCKER else (args.bind or address())
-        advertised_host = args.bind or host
-        if not private(advertised_host):
-            parser.error("Use a private LAN IPv4 for ROOMMIC_IP")
+        host = args.bind or address()
         if not private(host):
             parser.error("Select a private LAN IPv4 address with --bind.")
         if not 0 <= args.port <= 65535:
             parser.error("Invalid port")
-        if args.service:
+        if args.service or args.desktop:
             import daemon_state
 
+            # The window and the service share one saved link and certificate.
             daemon_state.initialize()
             if not args.cert:
-                args.cert, args.key_file = daemon_state.certificate(advertised_host)
-        context, fingerprint = tls_context(advertised_host, args.cert, args.key_file)
+                args.cert, args.key_file = daemon_state.certificate(host)
+        context, fingerprint = tls_context(host, args.cert, args.key_file)
         command = [
             str(ENGINE),
             "--panel",
@@ -624,8 +584,8 @@ def main():
             command.append("--no-mdns")
         if args.sink:
             command.extend(["--sink", args.sink])
-        with LanMixer(host, args.port, command, context, on_demand=DOCKER,
-                      advertised_host=advertised_host) as server:
+        with LanMixer(host, args.port, command, context, on_demand=args.desktop) as server:
+            server.fingerprint = fingerprint
             try:
                 if not server.on_demand:
                     room = server.start_room()
@@ -646,16 +606,14 @@ def main():
                                 or not room.latest
                             ):
                                 parser.error("No receiver status received")
-                if args.service:
+                if args.service or args.desktop:
                     server.monitor = daemon_state.Monitor(server, fingerprint)
                     print(
-                        (
-                            "RoomMic ready. Run linux/docker/roommic link."
-                            if DOCKER
-                            else "RoomMic ready. Run roommic-service link as the audio user."
-                        ),
+                        "RoomMic ready. Run roommic-service link as the audio user.",
                         flush=True,
                     )
+                    if args.desktop:
+                        threading.Thread(target=follow, args=(server,), daemon=True).start()
                 else:
                     print(
                         "RoomMic LAN • starts muted • m + Enter mutes, q + Enter stops"

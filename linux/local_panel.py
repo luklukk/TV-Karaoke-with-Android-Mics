@@ -14,6 +14,12 @@ from web import COMMAND
 
 
 class Desktop(socketserver.StreamRequestHandler):
+    def fail(self, message):
+        try:
+            self.wfile.write(json.dumps({"error": message}).encode() + b"\n")
+        except OSError:
+            pass
+
     def handle(self):
         from daemon_state import gate
 
@@ -21,19 +27,31 @@ class Desktop(socketserver.StreamRequestHandler):
         with gate() if server.monitor else nullcontext(True) as allowed:
             if not allowed:
                 return
-            room = server.start_room()
+            try:
+                room = server.start_room()
+            except OSError as error:
+                return self.fail(str(error))
             session = secrets.token_hex(16)
             with room.changed:
                 if (
                     not room.changed.wait_for(lambda: room.info or room.ended, 5)
                     or room.ended
                 ):
-                    return
+                    return self.fail(room.error or "Receiver did not start")
                 room.clients.add(session)
             try:
                 self.request.settimeout(2)
                 self.wfile.write(
-                    json.dumps({**json.loads(room.info), "shared": True}).encode()
+                    json.dumps(
+                        {
+                            **json.loads(room.info),
+                            "shared": not server.on_demand,
+                            "onDemand": server.on_demand,
+                            "mic": server.origin + "/mic",
+                            "link": server.origin + "/#" + server.key,
+                            "fingerprint": server.fingerprint,
+                        }
+                    ).encode()
                     + b"\n"
                 )
                 last = None
@@ -58,6 +76,8 @@ class Desktop(socketserver.StreamRequestHandler):
                     if frame is not None and frame is not last:
                         self.wfile.write(frame)
                         last = frame
+                if room.ended and room.process.returncode:
+                    self.fail(room.error or "Receiver stopped unexpectedly")
             except OSError:
                 pass
             finally:

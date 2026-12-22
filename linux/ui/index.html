@@ -15,6 +15,7 @@
   <span id="status" role="status">Connecting</span>
   <a id="karafun" href="https://www.karafun.com/web/" target="_blank" rel="noopener noreferrer">KaraFun on this device ↗</a>
   <button id="serviceButton" aria-expanded="false" aria-controls="servicePanel" hidden>Service</button>
+  <button id="remoteBtn" hidden>Control link</button>
   <button id="run" disabled>Stop receiver</button>
   <button id="panic" disabled>Mute all <kbd>Esc</kbd></button>
 </header>
@@ -41,21 +42,21 @@
     <p class="qrHint">Scan with your phone camera. Verify the receiver address and certificate fingerprint with the host before granting microphone access.</p>
     <div class="serviceRow"><button id="closeQr" autofocus>Done</button></div>
   </dialog>
+  <dialog id="remoteDialog" aria-labelledby="remoteTitle">
+    <h2 id="remoteTitle">Control the mixer from another device</h2>
+    <div id="remoteCanvas" class="qrWrap"></div>
+    <p id="remoteUrl" class="qrUrl"></p>
+    <p class="qrHint">Anyone with this private link controls the mixer, so don't share it with singers. The browser will warn about the certificate. Check that its SHA-256 fingerprint matches:</p>
+    <p id="remoteFingerprint" class="qrUrl"></p>
+    <div class="serviceRow"><button id="closeRemote" autofocus>Done</button></div>
+  </dialog>
   <div id="recovery" role="status" hidden></div>
   <div id="notice" role="alert" hidden></div>
   <section id="lobby" hidden>
     <h2>Start a karaoke room</h2>
-    <p>Connect up to four singers. The mixer starts muted and releases audio when you end the room or close the last host tab.</p>
+    <p>Connect up to four singers. The mixer starts muted. Ending the room leaves your music playing.</p>
     <button id="hostRoom">Start room</button>
     <p id="sharedTip">Play KaraFun in Chromium on the receiver. Use KaraFun’s remote QR to choose songs and RoomMic’s Mic QR to join as a singer.</p>
-  </section>
-  <section id="routes" hidden aria-label="Shared audio">
-    <div class="serviceRow">
-      <div class="serviceInfo"><label>Shared audio</label><strong>Host PipeWire</strong></div>
-      <button id="checkRoutes">Check outputs</button>
-    </div>
-    <p id="routeStatus" role="status"></p>
-    <div id="routeList"></div>
   </section>
   <section class="room">
     <div><label>Receiver IP</label><strong id="ip">—</strong></div>
@@ -63,30 +64,21 @@
     <div><label>Output · 48 kHz</label><strong id="output">—</strong></div>
     <div><label for="target">Queue target</label><input id="target" type="number" min="2" max="80" disabled> ms</div>
   </section>
-  <details id="alsa" hidden>
-    <summary>ALSA buffer &amp; jitter <span id="geometry"></span></summary>
-    <div class="serviceRow">
-      <div><label for="period">Period frames</label>
-        <select id="period"><option>64</option><option>96</option><option selected>128</option><option>256</option><option>512</option></select>
-      </div>
-      <div><label for="periods">Periods</label>
-        <select id="periods"><option>2</option><option selected>3</option><option>4</option></select>
-      </div>
-      <div class="serviceInfo"><label>Requested buffer</label><strong id="duration"></strong></div>
-      <button id="applyAudio" disabled>Mute &amp; apply</button>
-    </div>
-    <p id="audioResult" role="status"></p>
-    <p>Applying briefly pauses playback for everyone. Check the actual buffer above, then unmute Master. Settings last until the receiver stops.</p>
-    <label class="adaptive"><input id="adaptive" type="checkbox"> Adaptive jitter buffer</label>
-    <p>After a dropout, each mic can add up to 8 ms to the queue target. The extra time decreases as playback stabilizes. Turn this off for fixed queue tests.</p>
-  </details>
-  <details id="pwJitter" hidden>
-    <summary>PipeWire jitter buffer</summary>
-    <label class="adaptive"><input id="pwAdaptive" type="checkbox"> Adaptive jitter buffer</label>
-    <p>Each mic can add up to 8 ms after dropouts. PipeWire manages the hardware buffer. Master controls the microphones only.</p>
-  </details>
   <div class="title"><h2>Live mixer</h2><span id="count"></span><span id="mode">Master muted</span></div>
   <div id="mixer"></div>
+  <section id="routes" hidden aria-label="Shared audio">
+    <div class="serviceRow">
+      <div class="serviceInfo"><label>Shared audio</label><strong>Speakers on the receiver</strong></div>
+      <button id="checkRoutes">Check outputs</button>
+    </div>
+    <p id="routeStatus" role="status"></p>
+    <div id="routeList"></div>
+  </section>
+  <details id="jitter" hidden>
+    <summary>Jitter buffer</summary>
+    <label class="adaptive"><input id="adaptive" type="checkbox"> Adaptive jitter buffer</label>
+    <p>Each mic can add up to 8 ms after dropouts. PipeWire manages the hardware buffer. Master controls the microphones only.</p>
+  </details>
   <template id="strip">
     <article>
       <h3></h3><small></small>

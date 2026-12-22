@@ -5,7 +5,7 @@ const key = native ? null : location.hash.slice(1) || sessionStorage.roommic;
 if (key) sessionStorage.roommic = key;
 if (!native) history.replaceState(null, "", "/");
 const headers = {"X-RoomMic": key || ""};
-let session, connection, roomCode, hidden = false, shared = false;
+let session, connection, roomCode, micUrl, hidden = false, shared = false, onDemand = false;
 const notice = $("#notice");
 const target = $("#target");
 const run = $("#run");
@@ -18,7 +18,7 @@ const confirmation = $("#confirmRestart");
 const checkUpdate = $("#checkUpdate");
 const restart = $("#restart");
 const recovery = $("#recovery");
-let service, reconnecting = false;
+let service, reconnecting = false, routeNotice = "";
 
 async function serviceRequest(path, extra = {}) {
   const response = await fetch("/service/" + path, {
@@ -32,37 +32,50 @@ async function serviceRequest(path, extra = {}) {
 
 function showService(info) {
   service = info;
-  $("#sharedTip").hidden = info.backend !== "pipewire";
-  $("#routes").hidden = !(info.onDemand && info.backend === "pipewire");
-  if (!$("#routes").hidden) checkRoutes();
+  onDemand = info.onDemand;
+  showRoutes();
   serviceButton.hidden = false;
   serviceButton.textContent = info.managed ? "Service" : "Updates";
   $("#serviceKind").textContent = info.managed ? "RoomMic service" : "Foreground receiver";
   $("#version").textContent = (info.channel === "lan-v" ? "LAN " : "RoomMic ") + info.version;
-  if (info.channel === "docker") $("#version").textContent = "Docker · " + info.version;
   restart.hidden = !info.managed;
   restart.disabled = false;
   checkUpdate.disabled = false;
 }
 
+function showRoutes() {
+  if (!$("#routes").hidden) return;
+  $("#routes").hidden = false;
+  checkRoutes();
+}
+
 async function checkRoutes() {
   const button = $("#checkRoutes"), status = $("#routeStatus"), list = $("#routeList");
-  if (!service || button.disabled || $("#routes").hidden) return;
+  if ((!native && !service) || button.disabled || $("#routes").hidden) return;
   button.disabled = true;
   list.replaceChildren();
   status.textContent = "Checking host playback links…";
   try {
-    const data = await serviceRequest("audio", {"X-RoomMic-Instance": service.instance});
+    const data = native ? await native.invoke("outputs") :
+      await serviceRequest("audio", {"X-RoomMic-Instance": service.instance});
     status.textContent = data.message;
-    status.classList.toggle("warn", !data.outputs.some(s => !s.dummy) ||
-      data.outputs.some(s => s.dummy && s.clients.length));
+    const silent = !data.outputs.some(s => !s.dummy) ||
+      data.outputs.some(s => s.dummy && s.clients.length);
+    status.classList.toggle("warn", silent);
+    // This panel sits below the mixer. Nobody can hear a dummy output, so say it at the top.
+    if (silent) {
+      notice.textContent = routeNotice = data.message;
+      notice.hidden = false;
+    } else if (routeNotice && notice.textContent === routeNotice) {
+      notice.hidden = true;
+    }
     for (const sink of data.outputs) {
       const item = document.createElement("div");
       item.textContent = sink.label + " · " + (sink.clients.join(" + ") || "No active streams");
       list.append(item);
     }
   } catch {
-    status.textContent = "Output check unavailable. Retry or check PipeWire on the host.";
+    status.textContent = "Output check unavailable. Retry or check PipeWire on the receiver.";
   } finally {
     button.disabled = false;
   }
@@ -80,15 +93,11 @@ checkUpdate.onclick = async () => {
   const release = $("#release");
   checkUpdate.disabled = true;
   release.hidden = true;
-  result.textContent = current.channel === "docker" ? "Checking GitHub main…" : "Checking GitHub for stable releases…";
+  result.textContent = "Checking GitHub for stable releases…";
   try {
     const data = await serviceRequest("check", {"X-RoomMic-Instance": current.instance});
     if (current !== service) return;
-    if (current.channel === "docker") {
-      result.textContent = data.available ?
-        "GitHub main differs (" + data.latest + "). Download the new bundle and run sh roommic up, or pull and rebuild from source." :
-        "Running the latest commit on main.";
-    } else if (data.available) {
+    if (data.available) {
       result.textContent = "Version " + data.latest + " is available. " +
         (current.managed ? "For automatic updates, stop phone senders and close all mixers before the scheduled check." : "");
       release.href = "https://github.com/luklukk/TV-Karaoke-with-Android-Mics/releases/tag/" + current.channel + data.latest;
@@ -252,69 +261,27 @@ function strip(i) {
   };
 }
 const strips = Array.from({length:5}, (_, i) => strip(i));
-const period = $("#period"), periods = $("#periods"), applyAudio = $("#applyAudio");
-const adaptive = $("#adaptive"), resultAudio = $("#audioResult");
-let geometry = null, applying = false;
-function previewAudio() {
-  const frames = Number(period.value) * Number(periods.value);
-  $("#duration").textContent = frames + " frames · " + (frames / 48).toFixed(2) + " ms";
-  applyAudio.disabled = applying || !geometry ||
-    (+period.value === geometry.requested && +periods.value === geometry.periods);
-}
-period.onchange = periods.onchange = previewAudio;
-applyAudio.onclick = () => {
-  if (applying || !session) return;
-  applying = true;
-  period.disabled = periods.disabled = applyAudio.disabled = true;
-  resultAudio.textContent = "Muting and applying…";
-  command("a " + period.value + " " + periods.value, "alsa");
-};
+const adaptive = $("#adaptive");
 adaptive.onchange = () => command("j " + Number(adaptive.checked), "adaptive");
 
-$("#pwAdaptive").onchange = e => command("j " + Number(e.target.checked), "adaptive");
-
-function renderAudio(d) {
-  $("#pwJitter").hidden = !(service?.onDemand && d?.backend === "PipeWire");
-  $("#pwAdaptive").checked = Boolean(d?.adaptive);
-  $("#alsa").hidden = !d || d.backend !== "ALSA" || !d.requested;
-  if ($("#alsa").hidden) {
-    geometry = null;
-    applying = false;
-    return;
-  }
-  adaptive.checked = Boolean(d.adaptive);
-  $("#geometry").textContent = d.burst + " frame period · " + d.buffer +
-    " frames actual · " + (d.buffer / 48).toFixed(2) + " ms";
-  if (!geometry || geometry.revision !== d.revision) {
-    geometry = d;
-    applying = false;
-    period.disabled = periods.disabled = false;
-    period.value = String(d.requested);
-    periods.value = String(d.periods);
-    resultAudio.classList.toggle("warn", Boolean(d.restored));
-    resultAudio.textContent = d.restored ? "Device rejected the change. Previous settings restored." :
-      d.revision ? "Applied. Check Master before resuming playback." : "";
-    previewAudio();
-  }
-}
 function render(d) {
-  renderAudio(d);
+  $("#jitter").hidden = !d;
+  adaptive.checked = Boolean(d?.adaptive);
   const count = d?.channels.filter(c => c.active).length || 0;
   $("#count").textContent = count + " / 4 connected";
   $("#mode").textContent = d?.live ? "Master live" : "Master muted";
   $("#mode").classList.toggle("on", Boolean(d?.live));
   $("#status").textContent = d ? (shared ? "Shared LAN room" : "Receiver running") : "Offline";
   $("#status").classList.toggle("on", Boolean(d));
-  $("#output").textContent = d ? (d.backend || "PipeWire") + " · " + d.state : "—";
+  $("#output").textContent = d ? "PipeWire · " + d.state : "—";
   $("#panic").disabled = target.disabled = !d;
   if (document.activeElement !== target) target.value = d?.target || "";
   for (let i=0; i<4; i++) strips[i](d?.channels[i], d);
   strips[4](d && {active:true, peak:d.output, gain:d.master, muted:!d.live}, d);
   const delay = d?.delay_us >= 0 ? (d.delay_us/1000).toFixed(2) + " ms" : "unknown";
-  $("#audio").textContent = d ? (d.requested ? d.requested + " frames requested" : $("#audio").dataset.request) + " · " + d.burst +
+  $("#audio").textContent = d ? $("#audio").dataset.request + " · " + d.burst +
     " frames actual · " + (d.gap_us/1000).toFixed(2) + " ms callback gap · " +
-    (d.backend === "ALSA" ? d.buffer + " buffer frames · " + d.xruns + " xruns · " + delay + " ALSA delay" :
-      delay + " PipeWire delay") + " · " + d.bad + " rejected packets" : "";
+    delay + " PipeWire delay" + " · " + d.bad + " rejected packets" : "";
 }
 const qrBtn = $("#qrBtn");
 const qrDialog = $("#qrDialog");
@@ -323,13 +290,13 @@ const qrCodeLabel = $("#qrCodeLabel");
 const qrUrl = $("#qrUrl");
 
 function updateQr() {
-  if (!roomCode || native || location.protocol !== "https:") {
+  if (!roomCode || !micUrl) {
     qrCanvas.replaceChildren();
     qrCodeLabel.textContent = qrUrl.textContent = "";
     qrBtn.hidden = true;
     return;
   }
-  const url = `${location.origin}/mic#${encodeURIComponent(roomCode)}`;
+  const url = `${micUrl}#${encodeURIComponent(roomCode)}`;
   qrBtn.hidden = false;
   qrCodeLabel.textContent = roomCode;
   qrUrl.textContent = url;
@@ -344,6 +311,25 @@ qrBtn.onclick = () => {
 };
 $("#closeQr").onclick = () => qrDialog.close();
 
+// Only the desktop window receives the private link. Show it on request because
+// singers can see the screen.
+const remoteBtn = $("#remoteBtn"), remoteDialog = $("#remoteDialog");
+function clearRemote() {
+  $("#remoteCanvas").replaceChildren();
+  $("#remoteUrl").textContent = $("#remoteFingerprint").textContent = "";
+}
+function offerRemote(link, fingerprint) {
+  remoteBtn.hidden = false;
+  remoteBtn.onclick = () => {
+    $("#remoteCanvas").replaceChildren(window.RoomMicQR.renderQrSvg(link));
+    $("#remoteUrl").textContent = link;
+    $("#remoteFingerprint").textContent = fingerprint;
+    remoteDialog.showModal();
+  };
+}
+remoteDialog.onclose = clearRemote;
+$("#closeRemote").onclick = () => remoteDialog.close();
+
 function reveal() {
   $("#code").textContent = !roomCode ? "—" : hidden ? "•••-•••" : roomCode;
   $("#hide").textContent = hidden ? "Show" : "Hide";
@@ -354,6 +340,12 @@ function receive(msg) {
   if (msg.session) session = msg.session;
   if (msg.code) {
     shared = Boolean(msg.shared) || (!native && location.protocol === "https:");
+    if (native) {
+      onDemand = Boolean(msg.onDemand);
+      if (msg.link) offerRemote(msg.link, msg.fingerprint);
+      showRoutes();
+    }
+    micUrl = msg.mic || (location.protocol === "https:" ? location.origin + "/mic" : null);
     roomCode = msg.code;
     lobby(false);
     reveal();
@@ -364,7 +356,7 @@ function receive(msg) {
   if (msg.channels) {
     render(msg);
     run.disabled = false;
-    const stopLabel = service?.onDemand ? "End room" : shared ? "Stop for everyone" : "Stop receiver";
+    const stopLabel = onDemand ? "End room" : shared ? "Stop for everyone" : "Stop receiver";
     if (run.textContent !== stopLabel) run.textContent = stopLabel;
   }
   if (native && msg.channels) {
@@ -413,11 +405,9 @@ async function start(explicit = false) {
       method:"POST", headers:explicit ? {...headers,"X-RoomMic-Start":"1"} : headers,
       signal:connection.signal
     });
-    if (service?.onDemand && response.status === 409) return;
-    if (service?.onDemand && response.status === 503)
-      throw Error(service.backend === "pipewire" ?
-        "Cannot open PipeWire. Check the output and the user session on the host." :
-        "Audio unavailable. Close other players using the output and try again.");
+    if (onDemand && response.status === 409) return;
+    if (onDemand && response.status === 503)
+      throw Error("Cannot open PipeWire. Check the output on the receiver.");
     if (response.status === 409) throw Error("Another mixer tab is open. Close it, then try again.");
     if (response.status === 403) throw Error("Open the full private link printed by the launcher.");
     if (!response.ok) throw Error("Cannot start receiver. Check the native build.");
@@ -434,12 +424,12 @@ async function start(explicit = false) {
         receive(msg);
       }
     }
-    if (!service?.onDemand && !reconnecting && !run.disabled) throw Error("Receiver disconnected. Check the terminal before restarting.");
+    if (!onDemand && !reconnecting && !run.disabled) throw Error("Receiver disconnected. Check the terminal before restarting.");
   } catch (e) {
     if (!reconnecting && e.name !== "AbortError") {
       if (!(e instanceof Error)) e = new Error(String(e));
       notice.textContent = e.message.includes("Address already in use") ?
-        "Audio port busy. Stop the terminal receiver with q and Enter, then try again." : e.message;
+        "Another RoomMic receiver is already running on this computer. Close it, then try again." : e.message;
       notice.hidden = false;
     }
   } finally {
@@ -453,7 +443,7 @@ async function start(explicit = false) {
     render(null);
     if (qrDialog.open) qrDialog.close();
     updateQr();
-    if (service?.onDemand) lobby(true);
+    if (onDemand || native) lobby(true);
     run.textContent = "Start receiver";
     run.disabled = reconnecting;
   }
@@ -472,6 +462,15 @@ target.onchange = () => {
   target.blur();
 };
 if (native) {
+  // The webview has no tabs. Open KaraFun in the desktop's own browser.
+  $("#karafun").textContent = "Open KaraFun ↗";
+  $("#karafun").onclick = e => {
+    e.preventDefault();
+    native.invoke("karafun").catch(error => {
+      notice.textContent = String(error);
+      notice.hidden = false;
+    });
+  };
   document.addEventListener("keydown", e => {
     if (e.key === "F11") {
       e.preventDefault();

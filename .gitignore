@@ -18,6 +18,3 @@ __pycache__/
 *.keystore
 *.jks
 *.key
-
-# Local Compose overrides
-/linux/docker/.env

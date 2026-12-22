@@ -27,7 +27,7 @@ Version: $version
 Architecture: amd64
 Section: sound
 Maintainer: RoomMic Development <roommic@localhost>
-Depends: libc6 (>= 2.39), libgcc-s1, libstdc++6, libpipewire-0.3-0t64, libssl3t64, pipewire, python3 (>= 3.12), openssl, iproute2, ca-certificates, systemd, wireplumber, libwebkit2gtk-4.1-0, libgtk-3-0t64, librsvg2-2
+Depends: libc6 (>= 2.39), libgcc-s1, libstdc++6, libpipewire-0.3-0t64, libssl3t64, pipewire, python3 (>= 3.12), openssl, iproute2, ca-certificates, systemd, wireplumber, libwebkit2gtk-4.1-0, libgtk-3-0t64, librsvg2-2, xdg-utils
 Conflicts: roommic-tauri, roommic
 Replaces: roommic-tauri, roommic
 Suggests: avahi-utils

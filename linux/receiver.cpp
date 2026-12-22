@@ -1,14 +1,10 @@
-// RoomMic multi-channel Linux receiver (PipeWire or direct ALSA).
+// RoomMic multi-channel Linux receiver for PipeWire.
 // Uses the same encrypted UDP protocol and queue.h engine as Android RoomMic.
 #include "core.h"
 #include "panel.h"
 
-#ifdef ROOMMIC_ALSA
-#include "alsa.h"
-#else
 #include <pipewire/pipewire.h>
 #include <spa/param/audio/format-utils.h>
-#endif
 #include <openssl/rand.h>
 
 #include <arpa/inet.h>
@@ -94,17 +90,10 @@ std::string detect_lan_ip(std::string* out_iface = nullptr) {
     return best_ip;
 }
 
-#ifdef ROOMMIC_ALSA
-using AudioEngine = roommic::AlsaOutput;
-constexpr const char* backend = "ALSA";
-#else
-constexpr const char* backend = "PipeWire";
 struct AudioEngine {
     const char* status() const {
         return pw_stream_state_as_string(static_cast<pw_stream_state>(state.load()));
     }
-    unsigned buffer_frames = 0;
-    std::atomic<uint64_t> xruns{0};
     roommic::ReceiverCore* core = nullptr;
     pw_thread_loop* loop = nullptr;
     pw_stream* stream = nullptr;
@@ -267,8 +256,6 @@ struct AudioEngine {
     }
 };
 
-#endif
-
 pid_t start_mdns_advertisement() {
     const char* candidates[] = {"/usr/bin/avahi-publish-service", "/usr/local/bin/avahi-publish-service"};
     const char* exe = nullptr;
@@ -327,8 +314,8 @@ void print_usage(const char* argv0) {
     printf("Usage: %s [options]\n"
            "  --bind <IP>       Private LAN IPv4 to bind (default: auto-detect, prefers Ethernet)\n"
            "  --target <ms>     Receive queue target in ms, 2..80 (default: 12)\n"
-           "  --quantum <fr>    Requested period/quantum at 48 kHz: 64, 96, 128, 256, 512 (default: 128)\n"
-           "  --sink <name>     Output name (ALSA default hw:PCH,0 or default PipeWire sink)\n"
+           "  --quantum <fr>    Requested PipeWire quantum at 48 kHz: 64, 96, 128, 256, 512 (default: 128)\n"
+           "  --sink <name>     PipeWire sink node name (default: the desktop's default output)\n"
            "  --master <pct>    Initial unmuted master level %%, 1..100 (default: 25; starts muted)\n"
            "  --key <code>      Use explicit room code (4-20 chars, e.g. K7P-4M9) or 32-hex key (default: random 6-char code)\n"
            "  --seconds <sec>   Auto-stop after N seconds (default: 0 = run until quit)\n"
@@ -524,7 +511,6 @@ int main(int argc, char** argv) {
     signal(SIGTERM, handle_signal);
     signal(SIGHUP, handle_signal);
 
-#ifndef ROOMMIC_ALSA
     // Allow running via `sudo -iu <desktop-user>` over SSH when XDG_RUNTIME_DIR wasn't preserved.
     const char* xdg = getenv("XDG_RUNTIME_DIR");
     if (!xdg || !*xdg) {
@@ -538,15 +524,10 @@ int main(int argc, char** argv) {
     }
 
     pw_init(&argc, &argv);
-#endif
-#if defined(ROOMMIC_ALSA) || defined(ROOMMIC_SHARED)
     core.set_adaptive(true);
-#endif
     AudioEngine audio;
     if (!audio.start(&core, quantum, sink_name)) {
-#ifndef ROOMMIC_ALSA
         pw_deinit();
-#endif
         close(fd);
         return 1;
     }
@@ -572,8 +553,8 @@ int main(int argc, char** argv) {
                 g_stop = 1;
         }
     } else {
-        printf("RoomMic Linux %s receiver · 48 kHz · %zu channels · quantum %u (%.2f ms) · target %u ms · MUTED\n",
-               backend, roommic::kMaxChannels, quantum, double(quantum) / 48.0, target_ms);
+        printf("RoomMic Linux receiver · 48 kHz · %zu channels · quantum %u (%.2f ms) · target %u ms · MUTED\n",
+               roommic::kMaxChannels, quantum, double(quantum) / 48.0, target_ms);
         if (!sink_name.empty()) {
             printf("Sink    : %s\n", sink_name.c_str());
         }
@@ -598,18 +579,10 @@ int main(int argc, char** argv) {
 
     int result = 0;
     while (!g_stop) {
-#ifdef ROOMMIC_ALSA
-        if (int failure = audio.failure.load()) {
-            fprintf(stderr, "ALSA playback failed: %s\n", snd_strerror(failure));
-            result = 1;
-            break;
-        }
-#elif defined(ROOMMIC_SHARED)
         if (audio.state.load() == PW_STREAM_STATE_ERROR) {
             result = 1;
             break;
         }
-#endif
         const int64_t now = monotonic_ns();
         core.flush_timeouts(now);
 
@@ -623,10 +596,6 @@ int main(int argc, char** argv) {
             const auto snapshot = roommic::panel_snapshot(core, {
                 audio.status(), audio.burst_frames,
                 audio.callback_gap_us.load(), audio.delay_us.load(), audio.callbacks.load(),
-                backend, audio.buffer_frames, audio.xruns.load(),
-#ifdef ROOMMIC_ALSA
-                audio.requested, audio.periods, audio.revision, audio.restored
-#endif
             }, now);
             if (snapshot.size() > 4096) break;
             const auto n = write(STDOUT_FILENO, snapshot.data(), snapshot.size());
@@ -655,18 +624,6 @@ int main(int argc, char** argv) {
             size_t eol;
             while ((eol=control.find('\n')) != std::string::npos) {
                 const auto line = control.substr(0,eol);
-#ifdef ROOMMIC_ALSA
-                unsigned period, count;
-                char extra;
-                if (sscanf(line.c_str(), "a %u %u %c", &period, &count, &extra) == 2)
-                    audio.resize(core, period, count);
-                else
-#endif
-#if defined(ROOMMIC_ALSA) || defined(ROOMMIC_SHARED)
-                if (line == "j 0" || line == "j 1")
-                    core.set_adaptive(line == "j 1");
-                else
-#endif
                 if (!roommic::panel_command(core, line.c_str())) {
                     g_stop = 1;
                     break;
@@ -763,9 +720,7 @@ int main(int argc, char** argv) {
     core.set_master_live(false);
     stop_mdns_advertisement(mdns_pid);
     audio.stop();
-#ifndef ROOMMIC_ALSA
     pw_deinit();
-#endif
     close(fd);
     if (!panel) puts("RoomMic Linux receiver stopped.");
     return result;

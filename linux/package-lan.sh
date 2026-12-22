@@ -9,7 +9,7 @@ trap 'rm -rf "$root"' EXIT
 app="$root/usr/lib/roommic-lan"
 mkdir -p build "$root/DEBIAN" "$root/usr/bin" "$app/ui"
 install -m755 .tools/roommic-linux linux/roommic-lan "$app/"
-install -m644 linux/{lan,web,daemon_state,manage,mic_bridge}.py linux/VERSION "$app/"
+install -m644 linux/{lan,web,daemon_state,manage,mic_bridge,routes}.py linux/VERSION "$app/"
 install -Dm644 linux/service/release.pem "$app/service/release.pem"
 install -m755 linux/service/roommic-service "$root/usr/bin/"
 install -Dm644 -t "$root/usr/lib/systemd/user" linux/service/*.service linux/service/*.timer

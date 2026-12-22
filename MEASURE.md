@@ -10,7 +10,7 @@ The target interval starts at the phone mic and ends at the playback transducer.
 
 ## Shared Linux output
 
-Use the [Docker setup](linux/docker/README.md) and a real analog sink. Start with 128 requested frames, 12 ms adaptive queue, one native sender and 2 ms packets. Confirm that speech and music share the sink. Test master mute and ending a room while music continues. Pause music for timing trials. Use the two-channel procedure above. Record the speaker-to-measurement-mic distance, especially for ceiling speakers.
+Use the [desktop app](docs/linux.md) and a real analog sink. Start with 128 requested frames, 12 ms adaptive queue, one native sender and 2 ms packets. Confirm that speech and music share the sink. Test master mute and ending a room while music continues. Pause music for timing trials. Use the two-channel procedure above. Record the speaker-to-measurement-mic distance, especially for ceiling speakers.
 
 Repeat with music playing for a listening and stability check. Compare one and two singers for ten minutes each. Check screen lock, a lost Wi-Fi connection and a fresh join. A disconnected sender must not resume live automatically after a sustained outage. Test browser mics separately because their transport and scheduling differ.
 
@@ -18,7 +18,7 @@ Repeat with music playing for a listening and stability check. Compare one and t
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | | | | | | | | |
 
-Change one variable at a time. Record queue gaps, skips, empty counts, clipping and observed audio separately. The automated virtual output test measures simultaneous playback and mute isolation only. Never apply a direct ALSA result to PipeWire.
+Change one variable at a time. Record queue gaps, skips, empty counts, clipping and observed audio separately. The automated virtual output test measures simultaneous playback and mute isolation only.
 
 ## Android comparison order
 

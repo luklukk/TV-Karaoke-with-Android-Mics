@@ -1,4 +1,4 @@
-"""Exercise the Docker room lifetime on loopback without an audio device."""
+"""Exercise the desktop app's room lifetime on loopback without an audio device."""
 
 import http.client
 import json

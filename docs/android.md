@@ -29,7 +29,7 @@ tools/device.sh SERIAL log
 
 ## Sing from a phone
 
-1. Start a receiver on the same private network. Tap **Find** or type the displayed IPv4 address. For Docker bridge receivers, manual entry works even when LAN broadcasts do not reach the container. Verify it and enter the six-character room code. Dashes and case are optional.
+1. Start a receiver on the same private network. Tap **Find** or type the displayed IPv4 address. Verify it and enter the six-character room code. Dashes and case are optional.
 2. Tap **Grab the Mic** and grant the requested permissions. Tap again if prompted. The sender starts muted. Wait for an RTT reading, then tap the mic or **Tap to sing**. Unmute the receiver at low gain.
 3. **Mic settings** adjusts your boost. Use **Show diagnostics** for stream stats. A missing reply prevents unmute. After about 2.5 seconds without receipts the service mutes and requires a new tap once replies resume. Check Wi-Fi, code, receiver capacity and IP if replies never arrive.
 4. Mute sends silence while capture continues. **Leave Stage** or the notification's **Stop** releases the microphone. Home leaves the service active. Back while live mutes. Check screen-off reliability on each phone.

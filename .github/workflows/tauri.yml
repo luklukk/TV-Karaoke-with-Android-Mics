@@ -11,6 +11,7 @@ on:
       - 'linux/roommic.desktop'
       - 'linux/service/**'
       - 'tools/unified*'
+      - 'tools/pipewire_mix_test.*'
       - 'linux/ui/**'
       - 'linux/*.cpp'
       - 'linux/*.h'
@@ -29,7 +30,7 @@ jobs:
       - name: Ubuntu build and virtual display packages
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libpipewire-0.3-dev libssl-dev xvfb xauth xdotool socat imagemagick pipewire-bin pipewire
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libpipewire-0.3-dev libssl-dev xvfb xauth xdotool socat imagemagick pipewire-bin pipewire pipewire-pulse wireplumber pulseaudio-utils dbus-daemon python3-cryptography
       - uses: actions/cache@v5
         with:
           path: |
@@ -59,6 +60,8 @@ jobs:
             build/roommic_*.deb
       - name: Check the packaged receiver with isolated PipeWire
         run: xvfb-run -a bash linux/desktop-audio-test.sh
+      - name: Mix a synthetic mic with another player through one output
+        run: xvfb-run -a dbus-run-session -- bash tools/pipewire_mix_test.sh
       - name: Verify service upgrade and desktop attachment
         run: tools/unified_test.sh
       - name: Test Rust commands and mixer UI

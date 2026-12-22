@@ -31,11 +31,12 @@ click_at() {
     xdotool mouseup 1
     sleep 0.6
 }
-click_at 1020 654
+# The check finds no speakers here, so its warning sits above the mixer.
+click_at 1020 733
 import -window root build/unmute.png
 xdotool key Escape
 sleep .5
-click_at 1070 385
+click_at 1070 458
 import -window root build/gain.png
 click_at 875 37
 cat build/test/commands

@@ -1,7 +1,6 @@
 """Report direct playback links only. Never return raw graph or media titles."""
 
 import json
-import os
 import re
 import subprocess
 import sys
@@ -86,7 +85,7 @@ def read_routes():
     try:
         raw = subprocess.check_output(
             ["pw-dump"],
-            stderr=None if __name__ == "__main__" else subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
             timeout=3,
         )
         return summarize(parse_graph(raw))
@@ -96,18 +95,17 @@ def read_routes():
         KeyError,
         TypeError,
         subprocess.SubprocessError,
-    ) as exc:
-        if __name__ == "__main__":
-            print(f"PipeWire query failed: {exc}", file=sys.stderr)
+    ):
         return {
             "outputs": [],
-            "message": "Cannot query PipeWire. Check the host user socket and recreate the container.",
+            "message": "Cannot query PipeWire. Run RoomMic from the account signed in to the desktop.",
         }
 
 
-if __name__ == "__main__":
-    if os.getenv("ROOMMIC_AUDIO") != "pipewire":
-        sys.exit("This container uses direct ALSA. Select ROOMMIC_AUDIO=pipewire.")
+def main():
+    # The desktop window reads the JSON form.
+    if sys.argv[1:] == ["--json"]:
+        return print(json.dumps(read_routes()))
     data = read_routes()
     print(data["message"])
     for device in data["outputs"]:
@@ -116,3 +114,7 @@ if __name__ == "__main__":
         )
     if not any(not s["dummy"] for s in data["outputs"]):
         sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
