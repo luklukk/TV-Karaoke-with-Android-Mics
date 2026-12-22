@@ -26,5 +26,7 @@ test "${after%#*}" = "${before%#*}"
 roommic service status
 python3 tools/unified_update_test.py
 xvfb-run -a -s "-screen 0 1280x900x24" python3 tools/unified_test.py
+# The last test is still the boss of that room. Open a new one.
+roommic service rotate > /dev/null
 python3 tools/lan_restart_test.py
 roommic service disable
